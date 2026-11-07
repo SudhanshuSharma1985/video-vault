@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title or 'Item' }} · Video Vault{% endblock %}
+{% block body %}
+<main class="detail" {% if item.status in ('pending','processing') %}data-poll-self="{{ item.id }}"{% endif %}>
+  <a href="/" class="back">← Library</a>
+  {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+
+  <div class="hero">
+    {% if item.source == 'youtube' %}
+      <div class="player"><iframe src="https://www.youtube-nocookie.com/embed/{{ item.video_id }}" title="Video player" allowfullscreen loading="lazy"></iframe></div>
+    {% elif item.thumbnail %}
+      <img class="cover" src="{{ item.thumbnail }}" alt="">
+    {% endif %}
+    <div class="info">
+      <h1>{{ item.title or item.url }}</h1>
+      <p class="muted">
+        {% if item.channel %}{% if item.channel_url %}<a href="{{ item.channel_url }}" target="_blank" rel="noopener">{{ item.channel }}</a>{% else %}{{ item.channel }}{% endif %}{% endif %}
+        {% if item.published %} · {{ item.published }}{% endif %}
+        {% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% endif %}
+      </p>
+      <p><a href="{{ item.url }}" target="_blank" rel="noopener">Open original ↗</a></p>
+
+      <form method="post" action="/items/{{ item.id }}/category" class="inline">
+        <label>Category
+          <select name="category_id" onchange="this.form.submit()">
+            {% if not item.category_id %}<option value="" selected disabled>Choose…</option>{% endif %}
+            {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id == item.category_id }}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </label>
+      </form>
+      {% if item.tags %}<p class="tags">{% for t in item.tags %}<a href="/?q={{ t | urlencode }}">#{{ t }}</a>{% endfor %}</p>{% endif %}
+
+      <div class="actions">
+        <form method="post" action="/items/{{ item.id }}/reprocess"><button class="secondary">{{ 'Retry' if item.status == 'failed' else 'Re-summarize' }}</button></form>
+        <form method="post" action="/items/{{ item.id }}/delete" onsubmit="return confirm('Delete this item from your vault?')"><button class="danger">Delete</button></form>
+      </div>
+    </div>
+  </div>
+
+  {% if item.status in ('pending','processing') %}
+    <p class="working"><span class="spinner"></span> Getting the transcript and writing the summary… this page refreshes by itself.</p>
+  {% elif item.status == 'failed' %}
+    <p class="alert">{{ item.error }}</p>
+  {% endif %}
+
+  {% if item.brief %}
+  <section>
+    <h2>Brief</h2>
+    <p class="lead">{{ item.brief }}</p>
+  </section>
+  {% endif %}
+
+  {% if item.key_points %}
+  <section>
+    <h2>Key points</h2>
+    <ul class="points">{% for p in item.key_points %}<li>{{ p }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if item.sections %}
+  <section>
+    <h2>Outline</h2>
+    <ol class="outline">
+      {% for s in item.sections %}
+      <li>
+        {% if item.source == 'youtube' and s.start_seconds is number %}
+          <a class="ts" href="https://www.youtube.com/watch?v={{ item.video_id }}&t={{ s.start_seconds }}s" target="_blank" rel="noopener">{{ s.start_seconds | duration or '0:00' }}</a>
+        {% endif %}
+        <strong>{{ s.title }}</strong>
+        {% if s.summary %}<p>{{ s.summary }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if item.mentions %}
+  <section>
+    <h2>Mentioned</h2>
+    <div class="mentions">
+      {% for m in item.mentions %}
+      <div class="mention"><span class="kind">{{ m.kind or 'other' }}</span> <strong>{{ m.name }}</strong>{% if m.note %}<span class="muted"> — {{ m.note }}</span>{% endif %}</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>My notes</h2>
+    <form method="post" action="/items/{{ item.id }}/notes" class="notes">
+      <textarea name="notes" rows="5" placeholder="Your own thoughts, follow-ups, timestamps…">{{ item.notes or '' }}</textarea>
+      <button>Save notes</button>
+    </form>
+  </section>
+
+  {% if item.description %}
+  <details><summary>Original description</summary><pre class="pre">{{ item.description }}</pre></details>
+  {% endif %}
+  {% if item.transcript %}
+  <details><summary>{{ 'Transcript' if item.source == 'youtube' else 'Page text' }}</summary><pre class="pre">{{ item.transcript }}</pre></details>
+  {% endif %}
+</main>
+{% endblock %}

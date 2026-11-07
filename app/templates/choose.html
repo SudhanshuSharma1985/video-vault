@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="detail">
+  <a href="/" class="back">← Library</a>
+  <h1>Videos found on this page</h1>
+  <p class="muted">{{ page_title }} — <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a></p>
+  <form method="post" action="/items/batch">
+    <p class="muted small">{{ videos | length }} video(s). Tick the ones to save. <button type="button" class="link" onclick="document.querySelectorAll('.pick input:not(:disabled)').forEach(c=>c.checked=true)">Select all</button></p>
+    <input type="hidden" name="page_url" value="{{ page_url }}">
+    <div class="choose">
+      {% for v in videos %}
+      <label class="pick {{ 'saved' if v.saved }}">
+        <img src="https://i.ytimg.com/vi/{{ v.id }}/mqdefault.jpg" alt="" loading="lazy">
+        <span class="pick-title"><input type="checkbox" name="urls" value="{{ v.url }}" {{ 'disabled' if v.saved else ('checked' if preselect) }}>
+          <strong>{{ v.title or v.url }}</strong></span>
+        <span class="muted">{{ 'Already saved' if v.saved else (v.channel or '') }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <label class="inline-check"><input type="checkbox" name="include_page" value="1"> Also save and summarize the page itself</label>
+    <p><button>Save selected</button></p>
+  </form>
+</main>
+{% endblock %}

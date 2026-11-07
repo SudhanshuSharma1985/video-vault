@@ -1,0 +1,109 @@
+"""Summarize a transcript / article with an OpenAI-compatible chat API (OpenRouter by default)."""
+import json
+import os
+import re
+
+import httpx
+
+# DeepSeek V4.1 Flash has a ~1M-token context; ~1.5M chars keeps us well inside it.
+MAX_CHARS = 1_500_000
+
+SYSTEM = """You are a meticulous research assistant who turns long technical talks, podcasts,
+and articles into study notes. Be concrete: keep numbers, names of tools, models, papers,
+companies and people exactly as said. Fix obvious auto-caption mistakes when you are confident
+(e.g. "rack" -> "RAG", "light lm" -> "LiteLLM"), otherwise keep the original wording.
+Never invent content that is not in the source. Reply with JSON only."""
+
+PROMPT = """Categories you must choose from (pick exactly one, spelled exactly as listed):
+{categories}
+
+Source type: {source}
+Title: {title}
+Channel / site: {channel}
+Description: {description}
+
+Return a JSON object with these keys:
+- "category": one of the categories above.
+- "tags": 3-8 short lowercase topic tags.
+- "brief": 2-4 sentence summary of what this is about and why it matters.
+- "key_points": 6-15 of the most important points, each one self-contained and specific
+  (include numbers, tools and recommendations). Plain strings.
+- "sections": the outline of the content in order, 3-12 items, each
+  {{"title": str, "start_seconds": int or null, "summary": str (1-2 sentences)}}.
+  For videos use the transcript timestamps for start_seconds; for articles use null.
+- "mentions": tools, models, papers, books, companies or people worth looking up,
+  each {{"name": str, "kind": "tool"|"model"|"paper"|"book"|"company"|"person"|"other", "note": str}}.
+  Max 20.
+
+CONTENT:
+{content}"""
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+def configured() -> bool:
+    return bool(os.getenv("OPENROUTER_API_KEY"))
+
+
+def _extract_json(text: str) -> dict:
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise LLMError("Model reply did not contain JSON")
+    return json.loads(text[start:end + 1])
+
+
+def summarize(*, title: str, channel: str, description: str, content: str, source: str,
+              categories: list[str]) -> dict:
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        raise LLMError("OPENROUTER_API_KEY is not set in .env")
+    base = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
+    model = os.getenv("LLM_MODEL", "deepseek/deepseek-v4.1-flash-1017")
+
+    if len(content) > MAX_CHARS:
+        content = content[:MAX_CHARS] + "\n[...truncated...]"
+    prompt = PROMPT.format(
+        categories="\n".join(f"- {c}" for c in categories),
+        source=source, title=title or "", channel=channel or "",
+        description=(description or "")[:3000], content=content,
+    )
+    body = {
+        "model": model,
+        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"},
+    }
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "HTTP-Referer": "http://localhost:8000",
+        "X-Title": "Video Vault",
+    }
+    try:
+        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=300)
+    except httpx.HTTPError as e:
+        raise LLMError(f"Could not reach the model API: {e}") from e
+    if r.status_code >= 400:
+        raise LLMError(f"Model API error {r.status_code}: {r.text[:300]}")
+    try:
+        text = r.json()["choices"][0]["message"]["content"]
+        data = _extract_json(text)
+    except (KeyError, IndexError, ValueError) as e:
+        raise LLMError(f"Unexpected model reply: {e}") from e
+
+    def as_list(v):
+        return v if isinstance(v, list) else []
+
+    return {
+        "category": str(data.get("category") or "General"),
+        "tags": [str(t).lower() for t in as_list(data.get("tags"))][:8],
+        "brief": str(data.get("brief") or ""),
+        "key_points": [str(p) for p in as_list(data.get("key_points"))],
+        "sections": [s for s in as_list(data.get("sections")) if isinstance(s, dict)],
+        "mentions": [m for m in as_list(data.get("mentions")) if isinstance(m, dict)][:20],
+    }

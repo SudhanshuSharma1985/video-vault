@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="detail">
+  <h1>Save to your vault?</h1>
+  <form method="post" action="/items" class="notes">
+    <input name="url" type="text" value="{{ url }}" required>
+    <p><button>Save</button> <a href="/">Cancel</a></p>
+  </form>
+</main>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="layout">
+  <nav class="sidebar">
+    <a href="/" class="{{ 'active' if not active_key }}">All <span>{{ total }}</span></a>
+    {% for c in categories %}
+      <a href="/?cat={{ c.id }}" class="{{ 'active' if active and active.id == c.id }}">{{ c.name }} <span>{{ c.count }}</span></a>
+    {% endfor %}
+    {% if uncategorized %}
+      <a href="/?cat=uncategorized" class="{{ 'active' if active_key == 'uncategorized' }}">Unsorted <span>{{ uncategorized }}</span></a>
+    {% endif %}
+    <form method="post" action="/categories" class="newcat">
+      <input name="name" placeholder="+ New category" maxlength="60" required>
+    </form>
+    <details class="tip">
+      <summary>Save from any site</summary>
+      <p>Drag this button to your bookmarks bar. Click it on any YouTube video or web page to save it here.</p>
+      <a class="bookmarklet" href="javascript:location.href='{{ bookmarklet_origin }}/add?url='+encodeURIComponent(location.href)">+ Video Vault</a>
+    </details>
+  </nav>
+
+  <main class="content">
+    {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+    {% if not llm_ready %}<p class="alert">Summaries are off: add <code>OPENROUTER_API_KEY</code> to <code>.env</code> and restart. Titles and transcripts are still saved.</p>{% endif %}
+
+    <div class="toolbar">
+      <h2>{{ active.name if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}</h2>
+      <form method="get" action="/" class="search">
+        {% if active_key %}<input type="hidden" name="cat" value="{{ active_key }}">{% endif %}
+        <input name="q" value="{{ q }}" placeholder="Search titles, points, tools, notes…">
+      </form>
+    </div>
+
+    {% if not items %}
+      <div class="empty">
+        {% if q %}Nothing matches "{{ q }}".{% else %}Nothing here yet. Paste a link in the bar above.{% endif %}
+      </div>
+    {% endif %}
+
+    <div class="grid">
+      {% for it in items %}
+      <a class="tile" href="/items/{{ it.id }}" {% if it.status in ('pending','processing') %}data-poll="{{ it.id }}"{% endif %}>
+        <div class="thumb">
+          {% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" loading="lazy">{% else %}<div class="ph">{{ (it.title or it.url)[:1] }}</div>{% endif %}
+          {% if it.duration_seconds %}<span class="dur">{{ it.duration_seconds | duration }}</span>{% endif %}
+        </div>
+        <div class="meta">
+          <div class="row">
+            {% if it.category %}<span class="pill">{{ it.category }}</span>{% endif %}
+            {% if it.status != 'done' %}<span class="status {{ it.status }}">{{ 'summarizing…' if it.status in ('pending','processing') else 'needs retry' }}</span>{% endif %}
+          </div>
+          <h3>{{ it.title or it.url }}</h3>
+          {% if it.channel %}<p class="muted small">{{ it.channel }}</p>{% endif %}
+          {% if it.brief %}<p class="brief">{{ it.brief }}</p>{% endif %}
+          {% if it.tags %}<p class="tags">{% for t in it.tags %}<span>#{{ t }}</span>{% endfor %}</p>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </main>
+</div>
+{% endblock %}
