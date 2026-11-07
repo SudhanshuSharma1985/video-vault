@@ -14,11 +14,7 @@ companies and people exactly as said. Fix obvious auto-caption mistakes when you
 (e.g. "rack" -> "RAG", "light lm" -> "LiteLLM"), otherwise keep the original wording.
 Never invent content that is not in the source. Reply with JSON only."""
 
-PROMPT = """The user files everything into a two-level topic tree. Current tree
-(top-level topic, with its sub-topics indented):
-{categories}
-
-Filing rules:
+FILING_RULES = """Filing rules:
 - "category" is the top-level topic. Reuse an existing one whenever it reasonably fits,
   spelled exactly as above. Only invent a new top-level topic when nothing fits; make it
   broad (e.g. "Robotics", "Health", "Career").
@@ -29,7 +25,15 @@ Filing rules:
   name inside the sub-topic (under "AI System Design" write "Fundamentals", not
   "AI System Design Fundamentals").
 - Names: Title Case, 1-4 words, no punctuation other than hyphens and "&".
-  Never create a near-duplicate of an existing name (e.g. "RAG System" vs "RAG Systems").
+  Never create a near-duplicate of an existing name (e.g. "RAG System" vs "RAG Systems")."""
+
+TREE_INTRO = """The user files everything into a two-level topic tree. Current tree
+(top-level topic, with its sub-topics indented):
+{categories}
+
+"""
+
+PROMPT = TREE_INTRO + FILING_RULES.replace("{", "{{").replace("}", "}}") + """
 
 Source type: {source}
 Title: {title}
@@ -52,6 +56,21 @@ Return a JSON object with these keys:
 
 CONTENT:
 {content}"""
+
+CLASSIFY_SYSTEM = """You file videos and articles into a personal topic library using only their
+title and metadata. Judge the subject from the title, channel, description and keywords.
+Reply with JSON only."""
+
+CLASSIFY_PROMPT = TREE_INTRO + FILING_RULES.replace("{", "{{").replace("}", "}}") + """
+
+Item to file ({source}):
+Title: {title}
+Channel / site: {channel}
+YouTube category: {yt_category}
+Keywords: {keywords}
+Description: {description}
+
+Return {{"category": str, "subcategory": str, "confidence": "high"|"medium"|"low"}}."""
 
 
 class LLMError(RuntimeError):
@@ -91,28 +110,19 @@ def clean_name(v) -> str:
     return s
 
 
-def summarize(*, title: str, channel: str, description: str, content: str, source: str,
-              categories: str) -> dict:
+def _chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) -> dict:
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise LLMError("OPENROUTER_API_KEY is not set in .env")
     base = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
     model = os.getenv("LLM_MODEL", "deepseek/deepseek-v4.1-flash-1017")
-
-    if len(content) > MAX_CHARS:
-        content = content[:MAX_CHARS] + "\n[...truncated...]"
-    prompt = PROMPT.format(
-        categories=categories,
-        source=source, title=title or "", channel=channel or "",
-        description=(description or "")[:3000], content=content,
-    )
     body = {
         "model": model,
-        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         "temperature": 0.2,
         # Without a cap, OpenRouter reserves the model's full output limit (131k tokens)
         # against your credit and refuses the call if the key's limit is lower.
-        "max_tokens": 6000,
+        "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
     headers = {
@@ -121,16 +131,43 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         "X-Title": "Video Vault",
     }
     try:
-        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=300)
+        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=timeout)
     except httpx.HTTPError as e:
         raise LLMError(f"Could not reach the model API: {e}") from e
     if r.status_code >= 400:
         raise LLMError(f"Model API error {r.status_code}: {r.text[:300]}")
     try:
-        text = r.json()["choices"][0]["message"]["content"]
-        data = _extract_json(text)
-    except (KeyError, IndexError, ValueError) as e:
+        return _extract_json(r.json()["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, ValueError, TypeError) as e:
         raise LLMError(f"Unexpected model reply: {e}") from e
+
+
+def classify(*, title: str, channel: str, description: str, keywords: list[str] | None,
+             yt_category: str | None, source: str, categories: str) -> dict:
+    """Quick, cheap filing from title + metadata only (no transcript needed)."""
+    prompt = CLASSIFY_PROMPT.format(
+        categories=categories, source=source, title=title or "", channel=channel or "",
+        yt_category=yt_category or "-", keywords=", ".join((keywords or [])[:30]) or "-",
+        description=(description or "-")[:1500],
+    )
+    data = _chat_json(CLASSIFY_SYSTEM, prompt, max_tokens=200, timeout=60)
+    return {
+        "category": clean_name(data.get("category")) or "General",
+        "subcategory": clean_name(data.get("subcategory")),
+        "confidence": str(data.get("confidence") or "").lower(),
+    }
+
+
+def summarize(*, title: str, channel: str, description: str, content: str, source: str,
+              categories: str) -> dict:
+    if len(content) > MAX_CHARS:
+        content = content[:MAX_CHARS] + "\n[...truncated...]"
+    prompt = PROMPT.format(
+        categories=categories,
+        source=source, title=title or "", channel=channel or "",
+        description=(description or "")[:3000], content=content,
+    )
+    data = _chat_json(SYSTEM, prompt, max_tokens=6000)
 
     def as_list(v):
         return v if isinstance(v, list) else []

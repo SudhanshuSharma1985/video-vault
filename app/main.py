@@ -353,6 +353,34 @@ def file_into_category(uid: int, top_name: str, sub_name: str) -> int:
     return top_id
 
 
+def quick_classify(item: dict, meta: dict, keywords=None, yt_category=None) -> None:
+    """File a new item into a topic using only its title and metadata (one small LLM call).
+
+    The full summary later refines this choice. Skipped for items that already have a
+    category (retries, re-summarize) or that the user filed by hand.
+    """
+    if item.get("category_id") or item.get("category_manual") or not llm.configured():
+        return
+    if not (meta.get("title") or item.get("title")):
+        return
+    uid = item["user_id"]
+    try:
+        r = llm.classify(title=meta.get("title") or item.get("title"),
+                         channel=meta.get("channel") or item.get("channel"),
+                         description=meta.get("description") or item.get("description"),
+                         keywords=keywords, yt_category=yt_category,
+                         source="YouTube video" if item["source"] == "youtube" else "Web page",
+                         categories=llm.format_tree(db.category_tree(uid)))
+    except Exception:  # noqa: BLE001 - filing early is a nice-to-have; the summary will file it anyway
+        log.exception("quick classify failed for item %s", item["id"])
+        return
+    cat_id = file_into_category(uid, r["category"], r["subcategory"])
+    db.update_item(item["id"], category_id=cat_id)
+    item["category_id"] = cat_id
+    log.info("item %s filed from metadata under %s (%s confidence)",
+             item["id"], db.category_path(uid, cat_id), r["confidence"] or "?")
+
+
 def process_item(item_id: int):
     item = db.get_item_any(item_id)
     if not item:
@@ -361,8 +389,11 @@ def process_item(item_id: int):
     try:
         if item["source"] == "youtube":
             meta = ingest.youtube_metadata(item["video_id"])
+            hints = {"keywords": meta.pop("_keywords", None), "yt_category": meta.pop("_yt_category", None)}
             # Save title/thumbnail now, so the item looks right even if the transcript step fails.
             db.update_item(item_id, **{k: v for k, v in meta.items() if v})
+            # File it right away from title + metadata, so it lands in a topic even if the transcript fails.
+            quick_classify(item, {k: v or item.get(k) for k, v in meta.items()}, **hints)
             # YouTube sometimes refuses a request for a while; never replace data we already have with nothing.
             if item.get("transcript"):
                 transcript = item["transcript"]  # already have it; don't ask YouTube again
@@ -373,6 +404,7 @@ def process_item(item_id: int):
                 final_url, html = ingest.fetch_page(item["url"])
                 meta = ingest.page_metadata_and_text(final_url, html)
                 transcript = meta.pop("text") or item.get("transcript")
+                quick_classify(item, meta)
             except Exception:
                 if not item.get("transcript"):
                     raise

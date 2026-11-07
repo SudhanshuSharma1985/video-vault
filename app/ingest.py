@@ -80,6 +80,9 @@ def youtube_metadata(vid: str) -> dict:
                 if vd.get("lengthSeconds"):
                     meta["duration_seconds"] = int(vd["lengthSeconds"])
                 meta["published"] = (mf.get("publishDate") or mf.get("uploadDate") or "")[:10] or None
+                # Hints for classification only (not stored): uploader's tags and YouTube's category.
+                meta["_keywords"] = vd.get("keywords") or []
+                meta["_yt_category"] = mf.get("category")
         except (httpx.HTTPError, ValueError):
             pass
     return meta

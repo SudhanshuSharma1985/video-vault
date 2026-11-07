@@ -7,6 +7,7 @@ A personal website for saving the talks, podcasts and articles you watch or read
 3. Asks **DeepSeek V4.1 Flash** (through OpenRouter) for a brief, key points, a timestamped outline, the tools, papers and books mentioned, tags, and where to file it in a **two-level topic tree**:
    - The tree starts with: AI System Design · Inference Engineering · LLM Breakthroughs · SLM Pre-training · Fine-tuning · Reinforcement Learning · Podcasts · Finance · Books · General.
    - For each item the model picks a topic and a **sub-topic** (for example *AI System Design › Agentic System Design* or *AI System Design › Caching & Prompt Optimization*). It reuses existing ones when they fit and creates new ones when they don't, so the sidebar grows as you save more. It can also add a new main topic when nothing fits.
+   - **Filing happens in two steps.** As soon as you save a link, a quick model call (about 2 seconds, a fraction of a cent) files it from the title, channel, description and YouTube's keywords and category alone, so it lands in the right topic even if the transcript can't be fetched yet. When the full summary is ready, the category is refined using the whole transcript.
    - You can override the category on any item. Your choice sticks, and "Let AI decide again" undoes it. You can also add topics yourself from the sidebar.
 4. Stores everything in a local SQLite database (`vault.db`), sorted by category and searchable.
 
