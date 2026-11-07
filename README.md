@@ -30,7 +30,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ### 2. Accounts
-Nothing to configure. Open http://localhost:8000/register and create your account with an email and a password of at least 8 characters. After that, sign in at `/login`.
+Nothing to configure. Open http://localhost:8000/register and create an account with any email address (Gmail or otherwise) and a password of at least 8 characters. After that, sign in at `/login`. Anyone can register their own account, and each account has a separate library.
 
 - Passwords are stored as salted scrypt hashes, never as plain text.
 - After 10 wrong attempts in 5 minutes from the same computer, sign-in is paused.

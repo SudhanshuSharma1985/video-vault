@@ -120,18 +120,21 @@ def get_user_by_email(email: str):
 
 
 def register_user(email: str, name: str, password_hash: str) -> int | None:
-    """Create an account. Returns None if the email already has a password.
+    """Create an account with any email. Returns None if that email is already registered.
 
-    An existing row without a password (left over from the old single-password login)
-    is claimed, so its saved items are kept.
+    If an account without a password is left over from the old single-password login,
+    the first person to register takes it over (with their own email), so the items
+    saved before registration existed are kept.
     """
     with connect() as c:
-        r = c.execute("SELECT id, password_hash FROM users WHERE lower(email)=lower(?)", (email,)).fetchone()
-        if r:
-            if r["password_hash"]:
-                return None
-            c.execute("UPDATE users SET password_hash=?, name=? WHERE id=?", (password_hash, name, r["id"]))
-            uid = r["id"]
+        if c.execute("SELECT 1 FROM users WHERE lower(email)=lower(?) AND password_hash IS NOT NULL",
+                     (email,)).fetchone():
+            return None
+        legacy = c.execute("SELECT id FROM users WHERE password_hash IS NULL ORDER BY id LIMIT 1").fetchone()
+        if legacy:
+            uid = legacy["id"]
+            c.execute("UPDATE users SET google_sub=?, email=?, name=?, password_hash=? WHERE id=?",
+                      (f"local:{email.lower()}", email, name, password_hash, uid))
         else:
             uid = c.execute(
                 "INSERT INTO users (google_sub, email, name, password_hash) VALUES (?, ?, ?, ?)",
