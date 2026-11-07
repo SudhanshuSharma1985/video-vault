@@ -4,7 +4,11 @@ import os
 import time
 from pathlib import Path
 
+import truststore
 from dotenv import load_dotenv
+
+# Trust the operating system's certificates (needed when antivirus or a proxy inspects HTTPS).
+truststore.inject_into_ssl()
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
