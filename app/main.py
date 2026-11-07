@@ -100,8 +100,8 @@ def current_user(request: Request) -> dict:
 
 def render(request: Request, template: str, /, **ctx):
     uid = request.session.get("uid")
-    if uid and "categories" not in ctx:
-        ctx["categories"] = db.list_categories(uid)
+    if uid and "tree" not in ctx:
+        ctx["tree"] = db.category_tree(uid)
     return templates.TemplateResponse(request, template, {"user": ctx.pop("user", None), **ctx})
 
 
@@ -182,13 +182,17 @@ def logout(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def library(request: Request, cat: str | None = None, q: str | None = None):
     user = current_user(request)
-    cats = db.list_categories(user["id"])
+    tree = db.category_tree(user["id"])
     active = None
-    if cat and cat != "uncategorized":
-        active = next((c for c in cats if str(c["id"]) == cat), None)
+    if cat and cat.isdigit():
+        active = db.get_category(user["id"], int(cat))
+        if active:
+            active["path"] = db.category_path(user["id"], active["id"])
+    # Which top-level topic to show expanded in the sidebar.
+    open_id = (active["parent_id"] or active["id"]) if active else None
     items = db.list_items(user["id"], category_id=active["id"] if active else None,
                           q=(q or "").strip() or None, uncategorized=(cat == "uncategorized"))
-    return render(request, "library.html", user=user, categories=cats, items=items,
+    return render(request, "library.html", user=user, tree=tree, items=items, open_id=open_id,
                   active=active, active_key=cat or "", q=q or "",
                   total=db.total_items(user["id"]), uncategorized=db.count_uncategorized(user["id"]),
                   flash=request.session.pop("flash", None), llm_ready=llm.configured(),
@@ -280,13 +284,19 @@ def item_status(request: Request, item_id: int):
 
 
 @app.post("/items/{item_id}/category")
-def set_category(request: Request, item_id: int, category_id: int = Form(...)):
+def set_category(request: Request, item_id: int, background: BackgroundTasks,
+                 category_id: int = Form(...)):
     user = current_user(request)
     if not db.get_item(user["id"], item_id):
         raise HTTPException(404)
-    if not any(c["id"] == category_id for c in db.list_categories(user["id"])):
+    if category_id == 0:
+        # "Let AI decide": forget the manual choice and re-file it.
+        db.update_item(item_id, category_manual=0, status="pending", error=None)
+        background.add_task(process_item, item_id)
+        return RedirectResponse(f"/items/{item_id}", status_code=303)
+    if not db.get_category(user["id"], category_id):
         raise HTTPException(400)
-    db.update_item(item_id, category_id=category_id)
+    db.update_item(item_id, category_id=category_id, category_manual=1)
     return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
@@ -319,15 +329,29 @@ def remove(request: Request, item_id: int):
 
 
 @app.post("/categories")
-def new_category(request: Request, name: str = Form(...)):
+def new_category(request: Request, name: str = Form(...), parent_id: str = Form("")):
     user = current_user(request)
-    name = name.strip()[:60]
+    name = llm.clean_name(name)
+    parent = db.get_category(user["id"], int(parent_id)) if parent_id.isdigit() else None
+    if parent and parent["parent_id"]:
+        parent = None  # only two levels
     if name:
-        db.add_category(user["id"], name)
-    return RedirectResponse(request.headers.get("referer") or "/", status_code=303)
+        db.ensure_category(user["id"], name, parent["id"] if parent else None)
+    return RedirectResponse("/", status_code=303)
 
 
 # ---------------- background worker ----------------
+
+def file_into_category(uid: int, top_name: str, sub_name: str) -> int:
+    """Find or create the topic (and sub-topic) the model chose; return the id to file under."""
+    top_id = db.ensure_category(uid, top_name)
+    top = db.get_category(uid, top_id)
+    if top["parent_id"]:
+        return top_id  # the model named an existing sub-topic as the topic; file it there
+    if sub_name and sub_name.lower() != top["name"].lower():
+        return db.ensure_category(uid, sub_name, parent_id=top_id)
+    return top_id
+
 
 def process_item(item_id: int):
     item = db.get_item_any(item_id)
@@ -337,33 +361,44 @@ def process_item(item_id: int):
     try:
         if item["source"] == "youtube":
             meta = ingest.youtube_metadata(item["video_id"])
-            transcript = ingest.youtube_transcript(item["video_id"])
-            content = transcript or ""
-            if not content:
-                content = "(No captions available - summarize from the description only.)\n" + (meta["description"] or "")
+            # YouTube sometimes refuses a request for a while; never replace data we already have with nothing.
+            if item.get("transcript"):
+                transcript = item["transcript"]  # already have it; don't ask YouTube again
+            else:
+                transcript = ingest.youtube_transcript(item["video_id"])  # may raise YouTubeBlocked
         else:
-            final_url, html = ingest.fetch_page(item["url"])
-            meta = ingest.page_metadata_and_text(final_url, html)
-            transcript = meta.pop("text")
-            content = transcript
+            try:
+                final_url, html = ingest.fetch_page(item["url"])
+                meta = ingest.page_metadata_and_text(final_url, html)
+                transcript = meta.pop("text") or item.get("transcript")
+            except Exception:
+                if not item.get("transcript"):
+                    raise
+                meta, transcript = {}, item["transcript"]
+        meta = {k: v if v else item.get(k) for k, v in meta.items()}
         db.update_item(item_id, transcript=transcript, **meta)
+        content = transcript or ""
+        if item["source"] == "youtube" and not content:
+            content = "(No captions available - summarize from the description only.)\n" + (meta.get("description") or "")
 
         if not content.strip():
             raise RuntimeError("Found no transcript or text to summarize.")
         if not llm.configured():
             raise RuntimeError("Metadata saved. Add OPENROUTER_API_KEY to .env, then press Retry to summarize.")
 
-        cats = db.list_categories(item["user_id"])
-        result = llm.summarize(title=meta.get("title"), channel=meta.get("channel"),
-                               description=meta.get("description"), content=content,
+        uid = item["user_id"]
+        result = llm.summarize(title=meta.get("title") or item.get("title"),
+                               channel=meta.get("channel") or item.get("channel"),
+                               description=meta.get("description") or item.get("description"),
+                               content=content,
                                source="YouTube video transcript" if item["source"] == "youtube" else "Web page",
-                               categories=[c["name"] for c in cats])
-        cat = db.category_by_name(item["user_id"], result.pop("category")) or \
-            db.category_by_name(item["user_id"], "General")
-        # Keep a category the user picked by hand on retries.
-        keep_cat = item.get("category_id")
-        db.update_item(item_id, status="done", error=None,
-                       category_id=keep_cat or (cat["id"] if cat else None), **result)
+                               categories=llm.format_tree(db.category_tree(uid)))
+        top_name, sub_name = result.pop("category"), result.pop("subcategory")
+        if item.get("category_manual") and item.get("category_id"):
+            category_id = item["category_id"]  # the user picked this by hand; keep it
+        else:
+            category_id = file_into_category(uid, top_name, sub_name)
+        db.update_item(item_id, status="done", error=None, category_id=category_id, **result)
     except Exception as e:  # noqa: BLE001 - store any failure for the UI
         log.exception("processing item %s failed", item_id)
         db.update_item(item_id, status="failed", error=str(e)[:500])

@@ -104,14 +104,25 @@ def youtube_titles(vids: list[str]) -> dict[str, dict]:
         return dict(pool.map(one, vids))
 
 
+class YouTubeBlocked(RuntimeError):
+    """YouTube is temporarily refusing transcript requests from this network."""
+
+
 def youtube_transcript(vid: str) -> str | None:
-    """Timestamped transcript text, or None if the video has no captions."""
+    """Timestamped transcript text, or None if the video has no captions.
+
+    Raises YouTubeBlocked when YouTube is rate-limiting this IP (it usually clears in a few hours).
+    """
     from youtube_transcript_api import YouTubeTranscriptApi
+    from youtube_transcript_api._errors import IpBlocked, RequestBlocked
 
     api = YouTubeTranscriptApi()
     snippets = None
     try:
         snippets = api.fetch(vid, languages=["en", "en-US", "en-GB", "en-IN", "hi"])
+    except (IpBlocked, RequestBlocked) as e:
+        raise YouTubeBlocked("YouTube is temporarily blocking transcript requests from this network "
+                             "(too many requests). Press Retry in a few hours.") from e
     except Exception:
         # No English/Hindi track: take whatever language exists.
         try:

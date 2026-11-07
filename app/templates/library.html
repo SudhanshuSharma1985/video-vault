@@ -2,15 +2,29 @@
 {% block body %}
 <div class="layout">
   <nav class="sidebar">
-    <a href="/" class="{{ 'active' if not active_key }}">All <span>{{ total }}</span></a>
-    {% for c in categories %}
-      <a href="/?cat={{ c.id }}" class="{{ 'active' if active and active.id == c.id }}">{{ c.name }} <span>{{ c.count }}</span></a>
+    <a href="/" class="cat {{ 'active' if not active_key }}">All <span>{{ total }}</span></a>
+    {% for t in tree %}
+      <details class="topic" {{ 'open' if t.id == open_id or (t.children and t.total and not open_id and loop.index <= 3) }}>
+        <summary>
+          <a href="/?cat={{ t.id }}" class="cat {{ 'active' if active and active.id == t.id }} {{ 'empty' if not t.total }}">{{ t.name }} <span>{{ t.total }}</span></a>
+          {% if t.children %}<span class="chev" aria-hidden="true"></span>{% endif %}
+        </summary>
+        {% for s in t.children %}
+          <a href="/?cat={{ s.id }}" class="cat sub {{ 'active' if active and active.id == s.id }}">{{ s.name }} <span>{{ s.total }}</span></a>
+        {% endfor %}
+      </details>
     {% endfor %}
     {% if uncategorized %}
-      <a href="/?cat=uncategorized" class="{{ 'active' if active_key == 'uncategorized' }}">Unsorted <span>{{ uncategorized }}</span></a>
+      <a href="/?cat=uncategorized" class="cat {{ 'active' if active_key == 'uncategorized' }}">Unsorted <span>{{ uncategorized }}</span></a>
     {% endif %}
+    <p class="muted small hint">New topics and sub-topics are added automatically as videos are summarized.</p>
     <form method="post" action="/categories" class="newcat">
-      <input name="name" placeholder="+ New category" maxlength="60" required>
+      <input name="name" placeholder="+ Add a topic yourself" maxlength="60" required>
+      <select name="parent_id" aria-label="Put it under">
+        <option value="">as a main topic</option>
+        {% for t in tree %}<option value="{{ t.id }}">under {{ t.name }}</option>{% endfor %}
+      </select>
+      <button class="secondary">Add</button>
     </form>
     <details class="tip">
       <summary>Save from any site</summary>
@@ -24,7 +38,7 @@
     {% if not llm_ready %}<p class="alert">Summaries are off: add <code>OPENROUTER_API_KEY</code> to <code>.env</code> and restart. Titles and transcripts are still saved.</p>{% endif %}
 
     <div class="toolbar">
-      <h2>{{ active.name if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}</h2>
+      <h2>{{ active.path if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}</h2>
       <form method="get" action="/" class="search">
         {% if active_key %}<input type="hidden" name="cat" value="{{ active_key }}">{% endif %}
         <input name="q" value="{{ q }}" placeholder="Search titles, points, tools, notes…">

@@ -14,8 +14,22 @@ companies and people exactly as said. Fix obvious auto-caption mistakes when you
 (e.g. "rack" -> "RAG", "light lm" -> "LiteLLM"), otherwise keep the original wording.
 Never invent content that is not in the source. Reply with JSON only."""
 
-PROMPT = """Categories you must choose from (pick exactly one, spelled exactly as listed):
+PROMPT = """The user files everything into a two-level topic tree. Current tree
+(top-level topic, with its sub-topics indented):
 {categories}
+
+Filing rules:
+- "category" is the top-level topic. Reuse an existing one whenever it reasonably fits,
+  spelled exactly as above. Only invent a new top-level topic when nothing fits; make it
+  broad (e.g. "Robotics", "Health", "Career").
+- "subcategory" is a narrower sub-topic inside that category (e.g. under "AI System Design":
+  "Agentic System Design", "LLM Apps System Design", "RAG Systems"). Reuse an existing
+  sub-topic if it fits; otherwise create a new one that future items could also share.
+  Not too narrow: never a sub-topic that only fits this one item. Don't repeat the parent's
+  name inside the sub-topic (under "AI System Design" write "Fundamentals", not
+  "AI System Design Fundamentals").
+- Names: Title Case, 1-4 words, no punctuation other than hyphens and "&".
+  Never create a near-duplicate of an existing name (e.g. "RAG System" vs "RAG Systems").
 
 Source type: {source}
 Title: {title}
@@ -23,7 +37,8 @@ Channel / site: {channel}
 Description: {description}
 
 Return a JSON object with these keys:
-- "category": one of the categories above.
+- "category": top-level topic (see filing rules).
+- "subcategory": sub-topic inside that category (see filing rules).
 - "tags": 3-8 short lowercase topic tags.
 - "brief": 2-4 sentence summary of what this is about and why it matters.
 - "key_points": 6-15 of the most important points, each one self-contained and specific
@@ -58,8 +73,26 @@ def _extract_json(text: str) -> dict:
     return json.loads(text[start:end + 1])
 
 
+def format_tree(tree: list[dict]) -> str:
+    """Render db.category_tree() for the prompt."""
+    lines = []
+    for top in tree:
+        lines.append(f"- {top['name']}")
+        lines += [f"    - {sub['name']}" for sub in top["children"]]
+    return "\n".join(lines) or "(empty)"
+
+
+def clean_name(v) -> str:
+    """Tidy a model-proposed topic name; '' if unusable."""
+    s = " ".join(str(v or "").replace("/", " ").split()).strip(" .,:;-")
+    s = re.sub(r"[^\w &+\-']", "", s)[:60]
+    if s and s == s.lower():
+        s = s.title()
+    return s
+
+
 def summarize(*, title: str, channel: str, description: str, content: str, source: str,
-              categories: list[str]) -> dict:
+              categories: str) -> dict:
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise LLMError("OPENROUTER_API_KEY is not set in .env")
@@ -69,7 +102,7 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
     if len(content) > MAX_CHARS:
         content = content[:MAX_CHARS] + "\n[...truncated...]"
     prompt = PROMPT.format(
-        categories="\n".join(f"- {c}" for c in categories),
+        categories=categories,
         source=source, title=title or "", channel=channel or "",
         description=(description or "")[:3000], content=content,
     )
@@ -77,6 +110,9 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         "model": model,
         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
         "temperature": 0.2,
+        # Without a cap, OpenRouter reserves the model's full output limit (131k tokens)
+        # against your credit and refuses the call if the key's limit is lower.
+        "max_tokens": 6000,
         "response_format": {"type": "json_object"},
     }
     headers = {
@@ -100,7 +136,8 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         return v if isinstance(v, list) else []
 
     return {
-        "category": str(data.get("category") or "General"),
+        "category": clean_name(data.get("category")) or "General",
+        "subcategory": clean_name(data.get("subcategory")),
         "tags": [str(t).lower() for t in as_list(data.get("tags"))][:8],
         "brief": str(data.get("brief") or ""),
         "key_points": [str(p) for p in as_list(data.get("key_points"))],

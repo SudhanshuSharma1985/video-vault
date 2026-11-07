@@ -24,9 +24,16 @@
         <label>Category
           <select name="category_id" onchange="this.form.submit()">
             {% if not item.category_id %}<option value="" selected disabled>Choose…</option>{% endif %}
-            {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id == item.category_id }}>{{ c.name }}</option>{% endfor %}
+            {% for t in tree %}
+              <optgroup label="{{ t.name }}">
+                <option value="{{ t.id }}" {{ 'selected' if t.id == item.category_id }}>{{ t.name }} (general)</option>
+                {% for s in t.children %}<option value="{{ s.id }}" {{ 'selected' if s.id == item.category_id }}>{{ t.name }} › {{ s.name }}</option>{% endfor %}
+              </optgroup>
+            {% endfor %}
+            {% if item.category_manual %}<option value="0">↺ Let AI decide again</option>{% endif %}
           </select>
         </label>
+        <p class="muted small">{{ 'You chose this category.' if item.category_manual else 'Chosen by AI. Pick another to override.' }}</p>
       </form>
       {% if item.tags %}<p class="tags">{% for t in item.tags %}<a href="/?q={{ t | urlencode }}">#{{ t }}</a>{% endfor %}</p>{% endif %}
 

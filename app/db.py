@@ -3,8 +3,9 @@ import os
 import sqlite3
 from contextlib import contextmanager
 
+# Starting top-level topics. The LLM adds sub-topics (and new top-level topics) as videos come in.
 DEFAULT_CATEGORIES = [
-    "System Design",
+    "AI System Design",
     "Inference Engineering",
     "LLM Breakthroughs",
     "SLM Pre-training",
@@ -88,10 +89,23 @@ def init_db():
     with connect() as c:
         c.execute("PRAGMA journal_mode = WAL")
         c.executescript(SCHEMA)
-        cols = {r["name"] for r in c.execute("PRAGMA table_info(users)")}
-        if "password_hash" not in cols:
+        def cols(table):
+            return {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+
+        if "password_hash" not in cols("users"):
             c.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(lower(email))")
+        # Sub-categories: a category with a parent_id is a sub-topic of that parent.
+        if "parent_id" not in cols("categories"):
+            c.execute("ALTER TABLE categories ADD COLUMN parent_id INTEGER "
+                      "REFERENCES categories(id) ON DELETE CASCADE")
+            # One-time rename of the old default to the broader name.
+            c.execute("""UPDATE categories SET name='AI System Design' WHERE name='System Design'
+                         AND NOT EXISTS (SELECT 1 FROM categories c2 WHERE c2.user_id=categories.user_id
+                                         AND c2.name='AI System Design')""")
+        # Remember when the user picked a category by hand, so re-summarizing doesn't override it.
+        if "category_manual" not in cols("items"):
+            c.execute("ALTER TABLE items ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0")
 
 
 def row_to_item(row) -> dict | None:
@@ -151,9 +165,10 @@ def get_user(uid: int):
 
 
 def list_categories(uid: int) -> list[dict]:
+    """Flat list of every category and sub-category, with the items filed directly in each."""
     with connect() as c:
         rows = c.execute(
-            """SELECT cat.id, cat.name,
+            """SELECT cat.id, cat.name, cat.parent_id,
                       (SELECT COUNT(*) FROM items i WHERE i.category_id = cat.id) AS count
                FROM categories cat WHERE cat.user_id=? ORDER BY cat.id""",
             (uid,),
@@ -161,20 +176,69 @@ def list_categories(uid: int) -> list[dict]:
         return [dict(r) for r in rows]
 
 
-def add_category(uid: int, name: str) -> None:
-    with connect() as c:
-        c.execute("INSERT OR IGNORE INTO categories (user_id, name) VALUES (?, ?)", (uid, name))
+def category_tree(uid: int) -> list[dict]:
+    """Top-level categories, each with `children` and a `total` that includes its sub-categories.
+
+    Defaults keep their original order; categories the LLM added later follow, busiest first.
+    Sub-categories are sorted by size, then name.
+    """
+    flat = list_categories(uid)
+    tops = [dict(c, children=[]) for c in flat if not c["parent_id"]]
+    by_id = {c["id"]: c for c in tops}
+    for c in flat:
+        if c["parent_id"] in by_id:
+            by_id[c["parent_id"]]["children"].append(dict(c, total=c["count"]))
+    for t in tops:
+        t["children"].sort(key=lambda s: (-s["total"], s["name"].lower()))
+        t["total"] = t["count"] + sum(s["total"] for s in t["children"])
+    defaults = {n.lower(): i for i, n in enumerate(DEFAULT_CATEGORIES)}
+    tops.sort(key=lambda t: (0, defaults[t["name"].lower()], 0) if t["name"].lower() in defaults
+              else (1, -t["total"], t["id"]))
+    return tops
 
 
-def category_by_name(uid: int, name: str):
+def get_category(uid: int, cat_id: int):
     with connect() as c:
-        r = c.execute(
-            "SELECT id, name FROM categories WHERE user_id=? AND lower(name)=lower(?)", (uid, name)
-        ).fetchone()
+        r = c.execute("SELECT id, name, parent_id FROM categories WHERE id=? AND user_id=?",
+                      (cat_id, uid)).fetchone()
         return dict(r) if r else None
 
 
+def _find_category(c, uid: int, name: str):
+    return c.execute("SELECT id, name, parent_id FROM categories WHERE user_id=? AND lower(name)=lower(?)",
+                     (uid, name)).fetchone()
+
+
+def ensure_category(uid: int, name: str, parent_id: int | None = None) -> int:
+    """Return the id of the category called `name` (any capitalisation), creating it if needed.
+
+    Names are unique per user, so an existing category with that name is reused wherever it sits.
+    """
+    name = " ".join(name.split())[:60]
+    with connect() as c:
+        r = _find_category(c, uid, name)
+        if r:
+            return r["id"]
+        c.execute("INSERT OR IGNORE INTO categories (user_id, name, parent_id) VALUES (?, ?, ?)",
+                  (uid, name, parent_id))
+        return _find_category(c, uid, name)["id"]
+
+
+def category_path(uid: int, cat_id: int | None) -> str | None:
+    """'Parent › Child' for a sub-category, just the name for a top-level one."""
+    if not cat_id:
+        return None
+    cat = get_category(uid, cat_id)
+    if not cat:
+        return None
+    parent = get_category(uid, cat["parent_id"]) if cat["parent_id"] else None
+    return f"{parent['name']} › {cat['name']}" if parent else cat["name"]
+
+
 # ---------- items ----------
+
+# SQL for an item's category label: "Parent › Child" for sub-categories, else the name.
+CATEGORY_LABEL = "CASE WHEN par.name IS NOT NULL THEN par.name || ' › ' || cat.name ELSE cat.name END"
 
 def find_item_by_url(uid: int, url: str):
     with connect() as c:
@@ -193,8 +257,9 @@ def create_item(uid: int, url: str, source: str, video_id: str | None) -> int:
 def get_item(uid: int, item_id: int):
     with connect() as c:
         r = c.execute(
-            """SELECT i.*, cat.name AS category FROM items i
+            f"""SELECT i.*, {CATEGORY_LABEL} AS category FROM items i
                LEFT JOIN categories cat ON cat.id = i.category_id
+               LEFT JOIN categories par ON par.id = cat.parent_id
                WHERE i.id=? AND i.user_id=?""",
             (item_id, uid),
         ).fetchone()
@@ -225,15 +290,17 @@ def delete_item(uid: int, item_id: int) -> None:
 
 def list_items(uid: int, category_id: int | None = None, q: str | None = None,
                uncategorized: bool = False) -> list[dict]:
-    sql = """SELECT i.id, i.url, i.source, i.title, i.channel, i.thumbnail, i.brief, i.tags,
-                    i.status, i.error, i.duration_seconds, i.created_at, cat.name AS category,
+    sql = f"""SELECT i.id, i.url, i.source, i.title, i.channel, i.thumbnail, i.brief, i.tags,
+                    i.status, i.error, i.duration_seconds, i.created_at, {CATEGORY_LABEL} AS category,
                     '[]' AS key_points, '[]' AS sections, '[]' AS mentions
              FROM items i LEFT JOIN categories cat ON cat.id = i.category_id
+             LEFT JOIN categories par ON par.id = cat.parent_id
              WHERE i.user_id=?"""
     args: list = [uid]
     if category_id:
-        sql += " AND i.category_id=?"
-        args.append(category_id)
+        # A top-level category also shows everything in its sub-categories.
+        sql += " AND (i.category_id=? OR cat.parent_id=?)"
+        args += [category_id, category_id]
     elif uncategorized:
         sql += " AND i.category_id IS NULL"
     if q:
