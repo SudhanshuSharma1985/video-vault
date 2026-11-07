@@ -361,6 +361,8 @@ def process_item(item_id: int):
     try:
         if item["source"] == "youtube":
             meta = ingest.youtube_metadata(item["video_id"])
+            # Save title/thumbnail now, so the item looks right even if the transcript step fails.
+            db.update_item(item_id, **{k: v for k, v in meta.items() if v})
             # YouTube sometimes refuses a request for a while; never replace data we already have with nothing.
             if item.get("transcript"):
                 transcript = item["transcript"]  # already have it; don't ask YouTube again
