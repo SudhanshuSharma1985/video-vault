@@ -8,3 +8,4 @@ python-dotenv==1.0.1
 beautifulsoup4==4.12.3
 youtube-transcript-api>=1.2.0
 truststore==0.10.1
+json-repair==0.52.0

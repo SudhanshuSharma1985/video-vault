@@ -4,6 +4,7 @@ import os
 import re
 
 import httpx
+import json_repair
 
 # DeepSeek V4.1 Flash has a ~1M-token context; ~1.5M chars keeps us well inside it.
 MAX_CHARS = 1_500_000
@@ -81,15 +82,24 @@ def configured() -> bool:
     return bool(os.getenv("OPENROUTER_API_KEY"))
 
 
-def _extract_json(text: str) -> dict:
+def _extract_json(text: str | None) -> dict:
+    if not text or not text.strip():
+        raise LLMError("The model returned an empty reply")
     text = text.strip()
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if m:
         text = m.group(1)
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
+    start = text.find("{")
+    if start == -1:
         raise LLMError("Model reply did not contain JSON")
-    return json.loads(text[start:end + 1])
+    try:
+        return json.loads(text[start:text.rfind("}") + 1])
+    except ValueError:
+        # Models occasionally slip (a missing comma, an unescaped quote); repair rather than fail.
+        data = json_repair.repair_json(text[start:], return_objects=True)
+        if isinstance(data, dict) and data:
+            return data
+        raise LLMError("Model reply was not valid JSON")
 
 
 def format_tree(tree: list[dict]) -> str:
@@ -125,21 +135,32 @@ def _chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) ->
         "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
+    if "openrouter.ai" in base:
+        # DeepSeek V4.1 "thinks" first by default, and thinking tokens count against max_tokens:
+        # it could spend the whole budget thinking and return nothing, or a cut-off JSON.
+        # Summarizing and filing don't need it.
+        body["reasoning"] = {"enabled": False}
     headers = {
         "Authorization": f"Bearer {key}",
         "HTTP-Referer": "http://localhost:8000",
         "X-Title": "Video Vault",
     }
-    try:
-        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=timeout)
-    except httpx.HTTPError as e:
-        raise LLMError(f"Could not reach the model API: {e}") from e
-    if r.status_code >= 400:
-        raise LLMError(f"Model API error {r.status_code}: {r.text[:300]}")
-    try:
-        return _extract_json(r.json()["choices"][0]["message"]["content"])
-    except (KeyError, IndexError, ValueError, TypeError) as e:
-        raise LLMError(f"Unexpected model reply: {e}") from e
+    for attempt in (1, 2):
+        try:
+            r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=timeout)
+        except httpx.HTTPError as e:
+            raise LLMError(f"Could not reach the model API: {e}") from e
+        if r.status_code >= 400:
+            raise LLMError(f"Model API error {r.status_code}: {r.text[:300]}")
+        try:
+            choice = r.json()["choices"][0]
+        except (KeyError, IndexError, ValueError, TypeError) as e:
+            raise LLMError(f"Unexpected model reply: {e}") from e
+        if choice.get("finish_reason") == "length" and attempt == 1:
+            body["max_tokens"] = max_tokens * 2  # reply was cut off; try once with more room
+            continue
+        return _extract_json((choice.get("message") or {}).get("content"))
+    raise LLMError("The model's reply was too long and got cut off")
 
 
 def classify(*, title: str, channel: str, description: str, keywords: list[str] | None,
@@ -150,7 +171,7 @@ def classify(*, title: str, channel: str, description: str, keywords: list[str] 
         yt_category=yt_category or "-", keywords=", ".join((keywords or [])[:30]) or "-",
         description=(description or "-")[:1500],
     )
-    data = _chat_json(CLASSIFY_SYSTEM, prompt, max_tokens=200, timeout=60)
+    data = _chat_json(CLASSIFY_SYSTEM, prompt, max_tokens=300, timeout=60)
     return {
         "category": clean_name(data.get("category")) or "General",
         "subcategory": clean_name(data.get("subcategory")),
@@ -167,7 +188,7 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         source=source, title=title or "", channel=channel or "",
         description=(description or "")[:3000], content=content,
     )
-    data = _chat_json(SYSTEM, prompt, max_tokens=6000)
+    data = _chat_json(SYSTEM, prompt, max_tokens=8000)
 
     def as_list(v):
         return v if isinstance(v, list) else []
