@@ -88,6 +88,10 @@ def init_db():
     with connect() as c:
         c.execute("PRAGMA journal_mode = WAL")
         c.executescript(SCHEMA)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(users)")}
+        if "password_hash" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(lower(email))")
 
 
 def row_to_item(row) -> dict | None:
@@ -104,17 +108,36 @@ def row_to_item(row) -> dict | None:
 
 # ---------- users & categories ----------
 
-def upsert_user(sub: str, email: str, name: str | None, picture: str | None) -> int:
+def _seed_categories(c, uid: int) -> None:
+    for name_ in DEFAULT_CATEGORIES:
+        c.execute("INSERT OR IGNORE INTO categories (user_id, name) VALUES (?, ?)", (uid, name_))
+
+
+def get_user_by_email(email: str):
     with connect() as c:
-        c.execute(
-            """INSERT INTO users (google_sub, email, name, picture) VALUES (?, ?, ?, ?)
-               ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email, name=excluded.name,
-               picture=excluded.picture""",
-            (sub, email, name, picture),
-        )
-        uid = c.execute("SELECT id FROM users WHERE google_sub=?", (sub,)).fetchone()["id"]
-        for name_ in DEFAULT_CATEGORIES:
-            c.execute("INSERT OR IGNORE INTO categories (user_id, name) VALUES (?, ?)", (uid, name_))
+        r = c.execute("SELECT * FROM users WHERE lower(email)=lower(?)", (email,)).fetchone()
+        return dict(r) if r else None
+
+
+def register_user(email: str, name: str, password_hash: str) -> int | None:
+    """Create an account. Returns None if the email already has a password.
+
+    An existing row without a password (left over from the old single-password login)
+    is claimed, so its saved items are kept.
+    """
+    with connect() as c:
+        r = c.execute("SELECT id, password_hash FROM users WHERE lower(email)=lower(?)", (email,)).fetchone()
+        if r:
+            if r["password_hash"]:
+                return None
+            c.execute("UPDATE users SET password_hash=?, name=? WHERE id=?", (password_hash, name, r["id"]))
+            uid = r["id"]
+        else:
+            uid = c.execute(
+                "INSERT INTO users (google_sub, email, name, password_hash) VALUES (?, ?, ?, ?)",
+                (f"local:{email.lower()}", email, name, password_hash),
+            ).lastrowid
+        _seed_categories(c, uid)
         return uid
 
 

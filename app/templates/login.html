@@ -6,11 +6,11 @@
     <h1>Video Vault</h1>
     <p class="muted">Save talks, podcasts and articles. Get a summary and the key points, sorted by topic.</p>
     {% if error %}<p class="alert">{{ error }}</p>{% endif %}
-    {% if password_set %}
-      <input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required>
-      <button type="submit">Sign in</button>
-    {% else %}
-      <p class="alert">No password is set yet. Add <code>APP_PASSWORD=…</code> to <code>.env</code> and restart the server.</p>
+    <input type="email" name="email" value="{{ email }}" placeholder="Email" autocomplete="email" {{ 'autofocus' if not email }} required>
+    <input type="password" name="password" placeholder="Password" autocomplete="current-password" {{ 'autofocus' if email }} required>
+    <button type="submit">Sign in</button>
+    {% if registration_open %}
+      <p class="muted small">New here? <a href="/register">Create an account</a></p>
     {% endif %}
   </form>
 </main>

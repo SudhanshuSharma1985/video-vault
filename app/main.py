@@ -1,6 +1,9 @@
+import hashlib
 import hmac
 import logging
 import os
+import re
+import secrets
 import time
 from pathlib import Path
 
@@ -34,9 +37,33 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["duration"] = ingest.fmt_duration
 
-APP_PASSWORD = os.getenv("APP_PASSWORD", "")
-OWNER_EMAIL = os.getenv("OWNER_EMAIL", "me@localhost")
-_failed_logins: list[float] = []  # timestamps of recent wrong passwords
+REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "1") != "0"
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_failed_logins: dict[str, list[float]] = {}  # client ip -> timestamps of recent wrong passwords
+
+
+def hash_password(pw: str) -> str:
+    salt = secrets.token_bytes(16)
+    h = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return f"scrypt$16384$8$1${salt.hex()}${h.hex()}"
+
+
+def check_password(pw: str, stored: str | None) -> bool:
+    try:
+        _, n, r, p, salt, h = (stored or "").split("$")
+        calc = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p),
+                              dklen=len(h) // 2)
+        return hmac.compare_digest(calc.hex(), h)
+    except ValueError:
+        return False
+
+
+def _start_session(request: Request, uid: int):
+    nxt = request.session.pop("next", "/")
+    request.session.clear()
+    request.session["uid"] = uid
+    safe = nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
+    return RedirectResponse(safe, status_code=303)
 
 
 @app.on_event("startup")
@@ -71,11 +98,11 @@ def current_user(request: Request) -> dict:
     return user
 
 
-def render(request: Request, name: str, **ctx):
+def render(request: Request, template: str, /, **ctx):
     uid = request.session.get("uid")
     if uid and "categories" not in ctx:
         ctx["categories"] = db.list_categories(uid)
-    return templates.TemplateResponse(request, name, {"user": ctx.pop("user", None), **ctx})
+    return templates.TemplateResponse(request, template, {"user": ctx.pop("user", None), **ctx})
 
 
 def flash(request: Request, msg: str):
@@ -90,29 +117,58 @@ def login_page(request: Request):
     if uid and db.get_user(uid):
         return RedirectResponse("/", status_code=303)
     request.session.pop("uid", None)
-    return render(request, "login.html", password_set=bool(APP_PASSWORD),
-                  error=request.session.pop("login_error", None))
+    return render(request, "login.html", registration_open=REGISTRATION_OPEN,
+                  error=request.session.pop("login_error", None),
+                  email=request.session.pop("login_email", ""))
 
 
 @app.post("/login")
-def login_submit(request: Request, password: str = Form("")):
+def login_submit(request: Request, email: str = Form(""), password: str = Form("")):
+    ip = request.client.host if request.client else "?"
     now = time.time()
-    _failed_logins[:] = [t for t in _failed_logins if now - t < 300]
-    if len(_failed_logins) >= 10:
+    recent = [t for t in _failed_logins.get(ip, []) if now - t < 300]
+    _failed_logins[ip] = recent
+    email = email.strip()
+    request.session["login_email"] = email
+    if len(recent) >= 10:
         request.session["login_error"] = "Too many wrong attempts. Wait 5 minutes and try again."
         return RedirectResponse("/login", status_code=303)
-    if not APP_PASSWORD or not hmac.compare_digest(password.encode(), APP_PASSWORD.encode()):
-        _failed_logins.append(now)
+    user = db.get_user_by_email(email) if email else None
+    if not user or not check_password(password, user.get("password_hash")):
+        recent.append(now)
         time.sleep(1)  # slow down guessing
-        request.session["login_error"] = "Wrong password." if APP_PASSWORD else \
-            "Set APP_PASSWORD in .env first, then restart the server."
+        request.session["login_error"] = "Wrong email or password."
         return RedirectResponse("/login", status_code=303)
-    uid = db.upsert_user("local-owner", OWNER_EMAIL, "Me", None)
-    nxt = request.session.pop("next", "/")
-    request.session.clear()
-    request.session["uid"] = uid
-    return RedirectResponse(nxt if nxt.startswith("/") and not nxt.startswith("//") else "/",
-                            status_code=303)
+    return _start_session(request, user["id"])
+
+
+@app.get("/register", response_class=HTMLResponse)
+def register_page(request: Request):
+    if not REGISTRATION_OPEN:
+        raise HTTPException(404)
+    return render(request, "register.html", error=None, name="", email="")
+
+
+@app.post("/register", response_class=HTMLResponse)
+def register_submit(request: Request, name: str = Form(""), email: str = Form(""),
+                    password: str = Form(""), confirm: str = Form("")):
+    if not REGISTRATION_OPEN:
+        raise HTTPException(404)
+    name, email = name.strip()[:80], email.strip().lower()[:200]
+    error = None
+    if not EMAIL_RE.match(email):
+        error = "Enter a valid email address."
+    elif len(password) < 8:
+        error = "Password must be at least 8 characters."
+    elif password != confirm:
+        error = "The two passwords don't match."
+    else:
+        uid = db.register_user(email, name or email.split("@")[0], hash_password(password))
+        if uid is None:
+            error = "An account with this email already exists. Sign in instead."
+        else:
+            return _start_session(request, uid)
+    return render(request, "register.html", error=error, name=name, email=email)
 
 
 @app.post("/logout")

@@ -1,6 +1,6 @@
 # Video Vault
 
-A personal website for saving the talks, podcasts and articles you watch or read. It's protected by a password you choose. For each link you paste, it:
+A personal website for saving the talks, podcasts and articles you watch or read. You register once with an email and password, then sign in. Each account has its own private library. For each link you paste, it:
 
 1. Gets the **metadata**: title, channel, thumbnail, length, publish date, description.
 2. Gets the **transcript** for YouTube videos, or the page text for articles.
@@ -29,8 +29,12 @@ Then set `SESSION_SECRET` in `.env` to a random value:
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-### 2. Password
-Set `APP_PASSWORD` in `.env` to the password you want to type on the sign-in page, then restart the server. After 10 wrong attempts in 5 minutes, sign-in is paused.
+### 2. Accounts
+Nothing to configure. Open http://localhost:8000/register and create your account with an email and a password of at least 8 characters. After that, sign in at `/login`.
+
+- Passwords are stored as salted scrypt hashes, never as plain text.
+- After 10 wrong attempts in 5 minutes from the same computer, sign-in is paused.
+- Once you've registered, you can set `REGISTRATION_OPEN=0` in `.env` and restart, so nobody else can create an account.
 
 ### 3. Summaries (OpenRouter)
 1. Create a key at https://openrouter.ai/keys and add a few dollars of credit.
@@ -58,7 +62,7 @@ The app is a single FastAPI process with SQLite, so it runs on Render, Railway o
 
 ## Files
 ```
-app/main.py      routes, password login, background processing
+app/main.py      routes, registration and login, background processing
 app/ingest.py    YouTube metadata and transcripts, web page scraping
 app/llm.py       summarization prompt and OpenRouter call
 app/db.py        SQLite schema and queries

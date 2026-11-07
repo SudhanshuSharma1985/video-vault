@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Create account · Video Vault{% endblock %}
+{% block body %}
+<main class="login">
+  <form class="card" method="post" action="/register">
+    <h1>Create your account</h1>
+    <p class="muted">Register once, then sign in with your email and password.</p>
+    {% if error %}<p class="alert">{{ error }}</p>{% endif %}
+    <input type="text" name="name" value="{{ name }}" placeholder="Your name" autocomplete="name" maxlength="80">
+    <input type="email" name="email" value="{{ email }}" placeholder="Email" autocomplete="email" required>
+    <input type="password" name="password" placeholder="Password (at least 8 characters)" autocomplete="new-password" minlength="8" required>
+    <input type="password" name="confirm" placeholder="Repeat password" autocomplete="new-password" minlength="8" required>
+    <button type="submit">Create account</button>
+    <p class="muted small">Already registered? <a href="/login">Sign in</a></p>
+  </form>
+</main>
+{% endblock %}
