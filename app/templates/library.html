@@ -38,7 +38,8 @@
     {% if not llm_ready %}<p class="alert">Summaries are off: add <code>OPENROUTER_API_KEY</code> to <code>.env</code> and restart. Titles and transcripts are still saved.</p>{% endif %}
 
     <div class="toolbar">
-      <h2>{{ active.path if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}</h2>
+      <h2>{{ active.path if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}
+        {% if active and items %}<a class="btn secondary small" href="/topics/{{ active.id }}">📖 Topic page</a>{% endif %}</h2>
       <form method="get" action="/" class="search">
         {% if active_key %}<input type="hidden" name="cat" value="{{ active_key }}">{% endif %}
         <input name="q" value="{{ q }}" placeholder="Search titles, points, tools, notes…">

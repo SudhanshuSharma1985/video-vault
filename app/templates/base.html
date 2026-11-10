@@ -10,6 +10,12 @@
   <header class="topbar">
     <a class="brand" href="/">▶ Video Vault</a>
     {% if user %}
+    {% set here = request.url.path %}
+    <nav class="mainnav">
+      <a href="/" class="{{ 'on' if here == '/' or here.startswith('/items') }}">Library</a>
+      <a href="/topics" class="{{ 'on' if here.startswith('/topics') }}">Topics</a>
+      <a href="/ask" class="{{ 'on' if here.startswith('/ask') }}">Ask</a>
+    </nav>
     <form class="addbar" method="post" action="/items">
       <input name="url" type="text" placeholder="Paste a YouTube link or any web page that has videos…" required>
       <button type="submit">Add</button>

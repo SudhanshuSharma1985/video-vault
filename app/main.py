@@ -21,7 +21,7 @@ from starlette.middleware.sessions import SessionMiddleware
 BASE = Path(__file__).resolve().parent
 load_dotenv(BASE.parent / ".env")
 
-from . import db, ingest, llm  # noqa: E402  (needs env loaded first)
+from . import db, ingest, llm, wiki  # noqa: E402  (needs env loaded first)
 
 log = logging.getLogger("vault")
 logging.basicConfig(level=logging.INFO)
@@ -73,6 +73,12 @@ def _startup():
     with db.connect() as c:
         c.execute("UPDATE items SET status='failed', error='Interrupted by a server restart' "
                   "WHERE status IN ('pending','processing')")
+        c.execute("UPDATE topic_pages SET status='failed', error='Interrupted by a server restart' "
+                  "WHERE status='building'")
+    # Make everything saved before "Ask my library" existed searchable (local, no model calls).
+    n = wiki.backfill_index()
+    if n:
+        log.info("indexed %d saved items for search", n)
 
 
 # ---------------- helpers ----------------
@@ -296,7 +302,11 @@ def set_category(request: Request, item_id: int, background: BackgroundTasks,
         return RedirectResponse(f"/items/{item_id}", status_code=303)
     if not db.get_category(user["id"], category_id):
         raise HTTPException(400)
+    old = db.get_item(user["id"], item_id)["category_id"]
     db.update_item(item_id, category_id=category_id, category_manual=1)
+    if old != category_id:
+        db.mark_topics_stale(user["id"], [old, category_id])
+        wiki.index_item(user["id"], item_id)  # the category label is part of the indexed summary
     return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
@@ -306,6 +316,7 @@ def set_notes(request: Request, item_id: int, notes: str = Form("")):
     if not db.get_item(user["id"], item_id):
         raise HTTPException(404)
     db.update_item(item_id, notes=notes)
+    wiki.index_item(user["id"], item_id)  # notes are searchable in "Ask my library"
     flash(request, "Notes saved.")
     return RedirectResponse(f"/items/{item_id}", status_code=303)
 
@@ -323,7 +334,11 @@ def reprocess(request: Request, item_id: int, background: BackgroundTasks):
 @app.post("/items/{item_id}/delete")
 def remove(request: Request, item_id: int):
     user = current_user(request)
-    db.delete_item(user["id"], item_id)
+    item = db.get_item(user["id"], item_id)
+    if item:
+        db.delete_item(user["id"], item_id)
+        db.delete_item_chunks(user["id"], item_id)
+        db.mark_topics_stale(user["id"], [item["category_id"]])
     flash(request, "Deleted.")
     return RedirectResponse("/", status_code=303)
 
@@ -338,6 +353,122 @@ def new_category(request: Request, name: str = Form(...), parent_id: str = Form(
     if name:
         db.ensure_category(user["id"], name, parent["id"] if parent else None)
     return RedirectResponse("/", status_code=303)
+
+
+# ---------------- knowledge base: topic pages, ask, export ----------------
+
+@app.get("/topics", response_class=HTMLResponse)
+def topics_index(request: Request):
+    user = current_user(request)
+    tree = db.category_tree(user["id"])
+    return render(request, "topics.html", user=user, tree=tree, pages=db.list_topic_pages(user["id"]),
+                  llm_ready=llm.configured(), flash=request.session.pop("flash", None))
+
+
+@app.get("/topics/{cat_id}", response_class=HTMLResponse)
+def topic_page(request: Request, cat_id: int):
+    user = current_user(request)
+    cat = db.get_category(user["id"], cat_id)
+    if not cat:
+        raise HTTPException(404)
+    page = db.get_topic_page(user["id"], cat_id)
+    html, sources = wiki.render_topic_page(user["id"], page) if page and page.get("content") else ("", [])
+    tree = db.category_tree(user["id"])
+    node = next((n for t in tree for n in [t, *t["children"]] if n["id"] == cat_id), None)
+    parent = db.get_category(user["id"], cat["parent_id"]) if cat["parent_id"] else None
+    return render(request, "topic.html", user=user, cat=cat, parent=parent, node=node, page=page,
+                  html=html, sources=sources, path=db.category_path(user["id"], cat_id),
+                  n_items=len(db.items_in_topic(user["id"], cat_id)), tree=tree)
+
+
+@app.post("/topics/{cat_id}/build")
+def topic_build(request: Request, cat_id: int, background: BackgroundTasks):
+    user = current_user(request)
+    if not db.get_category(user["id"], cat_id):
+        raise HTTPException(404)
+    db.save_topic_page(user["id"], cat_id, status="building", error=None)
+    background.add_task(wiki.build_topic_page, user["id"], cat_id)
+    return RedirectResponse(f"/topics/{cat_id}", status_code=303)
+
+
+@app.post("/topics/build-all")
+def topic_build_all(request: Request, background: BackgroundTasks):
+    """Write every topic page that is missing or out of date (sub-topics first, then their parents)."""
+    user = current_user(request)
+    pages = db.list_topic_pages(user["id"])
+    todo = []
+    for t in db.category_tree(user["id"]):
+        for n in [*t["children"], t]:
+            p = pages.get(n["id"])
+            if n["total"] and (not p or p["status"] in ("none", "failed") or p["stale"]):
+                todo.append(n["id"])
+    for cid in todo:
+        db.save_topic_page(user["id"], cid, status="building", error=None)
+
+    def run():
+        for cid in todo:
+            wiki.build_topic_page(user["id"], cid)
+    background.add_task(run)
+    flash(request, f"Writing {len(todo)} topic page(s)…" if todo else "All topic pages are up to date.")
+    return RedirectResponse("/topics", status_code=303)
+
+
+@app.get("/api/topics/{cat_id}/status")
+def topic_status(request: Request, cat_id: int):
+    user = current_user(request)
+    page = db.get_topic_page(user["id"], cat_id)
+    return {"status": page["status"] if page else "none", "error": page and page["error"]}
+
+
+@app.get("/api/topics/status")
+def topics_status(request: Request):
+    user = current_user(request)
+    pages = db.list_topic_pages(user["id"])
+    return {"building": sum(1 for p in pages.values() if p["status"] == "building")}
+
+
+@app.get("/ask", response_class=HTMLResponse)
+def ask_page(request: Request):
+    user = current_user(request)
+    history = db.list_questions(user["id"])
+    for q in history:
+        q["html"] = wiki.render_answer(user["id"], q["answer"], q["refs"])
+    return render(request, "ask.html", user=user, history=history, llm_ready=llm.configured(),
+                  total=db.total_items(user["id"]), error=request.session.pop("ask_error", None))
+
+
+@app.post("/ask")
+def ask_submit(request: Request, question: str = Form("")):
+    user = current_user(request)
+    if not question.strip():
+        return RedirectResponse("/ask", status_code=303)
+    if not llm.configured():
+        request.session["ask_error"] = "Add OPENROUTER_API_KEY to .env first."
+        return RedirectResponse("/ask", status_code=303)
+    try:
+        res = wiki.ask(user["id"], question)
+    except Exception as e:  # noqa: BLE001
+        log.exception("ask failed")
+        request.session["ask_error"] = f"Couldn't answer: {str(e)[:300]}"
+        return RedirectResponse("/ask", status_code=303)
+    return RedirectResponse(f"/ask#q{res['id']}", status_code=303)
+
+
+@app.post("/ask/{qid}/delete")
+def ask_delete(request: Request, qid: int):
+    user = current_user(request)
+    db.delete_question(user["id"], qid)
+    return RedirectResponse("/ask", status_code=303)
+
+
+@app.get("/export/obsidian.zip")
+def export_obsidian(request: Request):
+    user = current_user(request)
+    data = wiki.export_obsidian(user["id"])
+    from fastapi.responses import Response
+    stamp = time.strftime("%Y-%m-%d")
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="video-vault-obsidian-{stamp}.zip"'})
 
 
 # ---------------- background worker ----------------
@@ -436,3 +567,18 @@ def process_item(item_id: int):
     except Exception as e:  # noqa: BLE001 - store any failure for the UI
         log.exception("processing item %s failed", item_id)
         db.update_item(item_id, status="failed", error=str(e)[:500])
+        return
+    after_item_done(item, category_id)
+
+
+def after_item_done(item: dict, category_id: int | None) -> None:
+    """Keep the knowledge base in step: search index + the topic page this item now belongs to."""
+    uid = item["user_id"]
+    try:
+        wiki.index_item(uid, item["id"])
+        old = item.get("category_id")  # as it was when processing started (may be the quick guess)
+        db.mark_topics_stale(uid, [old, category_id])
+        if category_id:
+            wiki.build_topic_page(uid, category_id)  # rewrite this topic's page to include the new source
+    except Exception:  # noqa: BLE001 - the item itself is fine; the wiki can be rebuilt by hand
+        log.exception("updating the wiki after item %s failed", item["id"])

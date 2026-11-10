@@ -1,0 +1,5 @@
+{% if not p or p.status == 'none' %}<span class="badge">no page yet</span>
+{% elif p.status == 'building' %}<span class="badge warn"><span class="spinner tiny"></span> writing…</span>
+{% elif p.status == 'failed' %}<span class="badge bad" title="{{ p.error }}">failed</span>
+{% elif p.stale %}<span class="badge warn">outdated</span>
+{% else %}<span class="badge ok">page ready</span>{% endif %}

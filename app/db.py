@@ -106,6 +106,35 @@ def init_db():
         # Remember when the user picked a category by hand, so re-summarizing doesn't override it.
         if "category_manual" not in cols("items"):
             c.execute("ALTER TABLE items ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0")
+        c.executescript(WIKI_SCHEMA)
+
+
+WIKI_SCHEMA = """
+-- One LLM-written page per topic that combines all of the topic's sources.
+CREATE TABLE IF NOT EXISTS topic_pages (
+    category_id INTEGER PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    content TEXT,                     -- markdown with [S1 12:34] citations and [[Topic]] links
+    sources TEXT DEFAULT '[]',        -- item ids in citation order (S1 = first)
+    status TEXT NOT NULL DEFAULT 'none',   -- none | building | ready | failed
+    error TEXT,
+    stale INTEGER NOT NULL DEFAULT 0,      -- sources changed since the page was written
+    updated_at TEXT
+);
+-- Full-text search index over transcripts, summaries and topic pages (for "Ask my library").
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
+    text, item_id UNINDEXED, category_id UNINDEXED, user_id UNINDEXED,
+    start_seconds UNINDEXED, kind UNINDEXED, tokenize='porter unicode61'
+);
+CREATE TABLE IF NOT EXISTS questions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question TEXT NOT NULL,
+    answer TEXT,
+    refs TEXT DEFAULT '[]',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+"""
 
 
 def row_to_item(row) -> dict | None:
@@ -311,6 +340,134 @@ def list_items(uid: int, category_id: int | None = None, q: str | None = None,
     sql += " ORDER BY i.created_at DESC, i.id DESC"
     with connect() as c:
         return [row_to_item(r) for r in c.execute(sql, args).fetchall()]
+
+
+def items_in_topic(uid: int, cat_id: int, limit: int = 60) -> list[dict]:
+    """Summarized items in a topic (including its sub-topics), oldest first, with full summaries."""
+    with connect() as c:
+        rows = c.execute(
+            f"""SELECT i.*, {CATEGORY_LABEL} AS category FROM items i
+                JOIN categories cat ON cat.id = i.category_id
+                LEFT JOIN categories par ON par.id = cat.parent_id
+                WHERE i.user_id=? AND (i.category_id=? OR cat.parent_id=?) AND i.status='done'
+                ORDER BY i.created_at DESC, i.id DESC LIMIT ?""",
+            (uid, cat_id, cat_id, limit),
+        ).fetchall()
+        return [row_to_item(r) for r in reversed(rows)]
+
+
+def all_done_items(uid: int) -> list[dict]:
+    with connect() as c:
+        rows = c.execute(
+            f"""SELECT i.*, {CATEGORY_LABEL} AS category FROM items i
+                LEFT JOIN categories cat ON cat.id = i.category_id
+                LEFT JOIN categories par ON par.id = cat.parent_id
+                WHERE i.user_id=? AND i.status='done' ORDER BY i.created_at, i.id""", (uid,)).fetchall()
+        return [row_to_item(r) for r in rows]
+
+
+# ---------- topic pages ----------
+
+def get_topic_page(uid: int, cat_id: int):
+    with connect() as c:
+        r = c.execute("SELECT * FROM topic_pages WHERE category_id=? AND user_id=?", (cat_id, uid)).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        d["sources"] = json.loads(d.get("sources") or "[]")
+        return d
+
+
+def save_topic_page(uid: int, cat_id: int, **fields) -> None:
+    if "sources" in fields and not isinstance(fields["sources"], str):
+        fields["sources"] = json.dumps(fields["sources"])
+    with connect() as c:
+        c.execute("INSERT OR IGNORE INTO topic_pages (category_id, user_id) VALUES (?, ?)", (cat_id, uid))
+        if fields:
+            cols = ", ".join(f"{k}=?" for k in fields)
+            c.execute(f"UPDATE topic_pages SET {cols} WHERE category_id=?", (*fields.values(), cat_id))
+
+
+def mark_topics_stale(uid: int, cat_ids) -> None:
+    """Flag these topics' pages (and their parent topics' pages) as out of date."""
+    ids = {i for i in cat_ids if i}
+    if not ids:
+        return
+    with connect() as c:
+        for cid in list(ids):
+            r = c.execute("SELECT parent_id FROM categories WHERE id=? AND user_id=?", (cid, uid)).fetchone()
+            if r and r["parent_id"]:
+                ids.add(r["parent_id"])
+        c.executemany("UPDATE topic_pages SET stale=1 WHERE category_id=? AND user_id=? AND status='ready'",
+                      [(i, uid) for i in ids])
+
+
+def list_topic_pages(uid: int) -> dict[int, dict]:
+    with connect() as c:
+        return {r["category_id"]: dict(r) for r in c.execute(
+            "SELECT category_id, status, stale, updated_at, error FROM topic_pages WHERE user_id=?", (uid,))}
+
+
+# ---------- search index ----------
+
+def replace_chunks(uid: int, *, item_id: int | None = None, category_id: int | None = None,
+                   chunks: list[tuple[str, int | None, str]]) -> None:
+    """Replace the indexed text of one item or one topic page. chunks = [(text, start_seconds, kind)]."""
+    with connect() as c:
+        if item_id is not None:
+            c.execute("DELETE FROM chunks WHERE item_id=? AND user_id=?", (item_id, uid))
+        else:
+            c.execute("DELETE FROM chunks WHERE category_id=? AND user_id=? AND kind='topic'", (category_id, uid))
+        c.executemany(
+            "INSERT INTO chunks (text, item_id, category_id, user_id, start_seconds, kind) VALUES (?, ?, ?, ?, ?, ?)",
+            [(t, item_id, category_id, uid, s, k) for t, s, k in chunks],
+        )
+
+
+def delete_item_chunks(uid: int, item_id: int) -> None:
+    with connect() as c:
+        c.execute("DELETE FROM chunks WHERE item_id=? AND user_id=?", (item_id, uid))
+
+
+def unindexed_done_items(uid: int | None = None) -> list[tuple[int, int]]:
+    with connect() as c:
+        sql = """SELECT i.id, i.user_id FROM items i WHERE i.status='done'
+                 AND NOT EXISTS (SELECT 1 FROM chunks ch WHERE ch.item_id = i.id)"""
+        return [(r[0], r[1]) for r in c.execute(sql)]
+
+
+def search_chunks(uid: int, fts_query: str, limit: int = 40) -> list[dict]:
+    with connect() as c:
+        rows = c.execute(
+            """SELECT text, item_id, category_id, start_seconds, kind, bm25(chunks) AS score
+               FROM chunks WHERE chunks MATCH ? AND user_id = ? ORDER BY score LIMIT ?""",
+            (fts_query, uid, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+# ---------- questions ----------
+
+def save_question(uid: int, question: str, answer: str, refs: list) -> int:
+    with connect() as c:
+        return c.execute("INSERT INTO questions (user_id, question, answer, refs) VALUES (?, ?, ?, ?)",
+                         (uid, question, answer, json.dumps(refs))).lastrowid
+
+
+def list_questions(uid: int, limit: int = 30) -> list[dict]:
+    with connect() as c:
+        rows = c.execute("SELECT * FROM questions WHERE user_id=? ORDER BY id DESC LIMIT ?", (uid, limit))
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["refs"] = json.loads(d.get("refs") or "[]")
+            out.append(d)
+        return out
+
+
+def delete_question(uid: int, qid: int) -> None:
+    with connect() as c:
+        c.execute("DELETE FROM questions WHERE id=? AND user_id=?", (qid, uid))
 
 
 def count_uncategorized(uid: int) -> int:

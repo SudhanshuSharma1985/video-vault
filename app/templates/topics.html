@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Topics · Video Vault{% endblock %}
+{% block body %}
+<main class="detail wide">
+  {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
+  <div class="toolbar">
+    <div>
+      <h1>Topics</h1>
+      <p class="muted">One page per topic, written by AI from <em>all</em> the videos and articles filed there, with links back to the exact moments. Pages update themselves when you save something new.</p>
+    </div>
+    <div class="actions">
+      <form method="post" action="/topics/build-all"><button {{ 'disabled' if not llm_ready }}>Write missing &amp; outdated pages</button></form>
+      <a class="btn secondary" href="/export/obsidian.zip">⬇ Export to Obsidian</a>
+    </div>
+  </div>
+
+  {% set ns = namespace(any=false) %}
+  <div class="topicgrid" data-poll-topics>
+    {% for t in tree if t.total %}{% set ns.any = true %}
+      <section class="topiccard">
+        {% set p = pages.get(t.id) %}
+        <a class="tname" href="/topics/{{ t.id }}">{{ t.name }}</a>
+        <span class="muted small">{{ t.total }} source{{ 's' if t.total != 1 }}</span>
+        {% include "_page_badge.html" %}
+        <ul>
+          {% for s in t.children if s.total %}{% set p = pages.get(s.id) %}
+            <li><a href="/topics/{{ s.id }}">{{ s.name }}</a> <span class="muted small">{{ s.total }}</span> {% include "_page_badge.html" %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+  {% if not ns.any %}<div class="empty">No topics with sources yet. Save a video from the Library first.</div>{% endif %}
+
+  <details class="tip">
+    <summary>Using the Obsidian export</summary>
+    <p>Unzip it into your Obsidian vault (or open the unzipped <code>Video Vault</code> folder as a vault).
+      You get a note per topic page, per source and per transcript, all linked: open the graph view to see how your topics connect.
+      Re-export any time; it's a snapshot, so replace the old folder.</p>
+  </details>
+</main>
+{% endblock %}

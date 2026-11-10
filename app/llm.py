@@ -121,6 +121,23 @@ def clean_name(v) -> str:
 
 
 def _chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) -> dict:
+    return _extract_json(_chat(system, prompt, max_tokens, timeout, json_mode=True))
+
+
+def chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) -> dict:
+    return _chat_json(system, prompt, max_tokens, timeout)
+
+
+def chat_text(system: str, prompt: str, max_tokens: int, timeout: int = 300) -> str:
+    """Plain-text (markdown) reply."""
+    text = (_chat(system, prompt, max_tokens, timeout, json_mode=False) or "").strip()
+    if not text:
+        raise LLMError("The model returned an empty reply")
+    m = re.fullmatch(r"```(?:markdown|md)?\s*\n(.*)\n```", text, re.S)
+    return m.group(1).strip() if m else text
+
+
+def _chat(system: str, prompt: str, max_tokens: int, timeout: int, json_mode: bool) -> str | None:
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise LLMError("OPENROUTER_API_KEY is not set in .env")
@@ -133,8 +150,9 @@ def _chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) ->
         # Without a cap, OpenRouter reserves the model's full output limit (131k tokens)
         # against your credit and refuses the call if the key's limit is lower.
         "max_tokens": max_tokens,
-        "response_format": {"type": "json_object"},
     }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
     if "openrouter.ai" in base:
         # DeepSeek V4.1 "thinks" first by default, and thinking tokens count against max_tokens:
         # it could spend the whole budget thinking and return nothing, or a cut-off JSON.
@@ -159,7 +177,7 @@ def _chat_json(system: str, prompt: str, max_tokens: int, timeout: int = 300) ->
         if choice.get("finish_reason") == "length" and attempt == 1:
             body["max_tokens"] = max_tokens * 2  # reply was cut off; try once with more room
             continue
-        return _extract_json((choice.get("message") or {}).get("content"))
+        return (choice.get("message") or {}).get("content")
     raise LLMError("The model's reply was too long and got cut off")
 
 

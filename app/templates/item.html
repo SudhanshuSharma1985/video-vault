@@ -33,7 +33,8 @@
             {% if item.category_manual %}<option value="0">↺ Let AI decide again</option>{% endif %}
           </select>
         </label>
-        <p class="muted small">{{ 'You chose this category.' if item.category_manual else 'Chosen by AI. Pick another to override.' }}</p>
+        <p class="muted small">{{ 'You chose this category.' if item.category_manual else 'Chosen by AI. Pick another to override.' }}
+          {% if item.category_id and item.status == 'done' %}<a href="/topics/{{ item.category_id }}">📖 Read the topic page</a>{% endif %}</p>
       </form>
       {% if item.tags %}<p class="tags">{% for t in item.tags %}<a href="/?q={{ t | urlencode }}">#{{ t }}</a>{% endfor %}</p>{% endif %}
 

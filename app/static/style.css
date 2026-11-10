@@ -146,3 +146,67 @@ details summary { cursor: pointer; color: var(--muted); }
   .hero { grid-template-columns: 1fr; }
   .detail { padding: 16px; }
 }
+
+/* ---------- navigation ---------- */
+.mainnav { display: flex; gap: 4px; }
+.mainnav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.mainnav a:hover { background: var(--line); text-decoration: none; }
+.mainnav a.on { color: var(--accent); background: var(--accent-soft); }
+.btn { display: inline-block; font-weight: 600; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: #fff; }
+.btn:hover { text-decoration: none; filter: brightness(1.08); }
+.btn.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btn.small { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 8px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- topics ---------- */
+.detail.wide { max-width: 1200px; }
+.toolbar .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.toolbar .actions form { margin: 0; }
+.topicgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 8px; }
+.topiccard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0; box-shadow: var(--shadow); }
+.topiccard .tname { font-weight: 700; font-size: 16px; margin-right: 6px; }
+.topiccard ul { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.topiccard li { padding-left: 12px; border-left: 2px solid var(--line); }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.badge.ok { color: var(--ok); }
+.badge.warn { color: var(--warn); }
+.badge.bad { color: var(--bad); }
+.spinner.tiny { width: 10px; height: 10px; border-width: 2px; }
+.crumbs { color: var(--muted); font-size: 14px; }
+.pagebar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pagebar .actions { display: flex; gap: 8px; }
+.pagebar form { margin: 0; }
+.warntext { color: var(--warn); }
+
+/* ---------- AI-written pages and answers ---------- */
+.wikipage { font-size: 16px; line-height: 1.65; }
+.wikipage h1 { font-size: 28px; margin: 18px 0 8px; }
+.wikipage h2 { font-size: 20px; margin: 28px 0 8px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.wikipage h3 { font-size: 17px; margin: 20px 0 6px; }
+.wikipage p { margin: 8px 0; }
+.wikipage ul, .wikipage ol { padding-left: 22px; }
+.wikipage li { margin: 4px 0; }
+.wikipage code { font-size: .88em; }
+.wikipage table { border-collapse: collapse; width: 100%; font-size: 14px; display: block; overflow-x: auto; }
+.wikipage th, .wikipage td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.wikipage blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.wikipage a[href^="https://www.youtube.com"], .wikipage a[href^="/items/"] { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sources li { margin: 6px 0; }
+
+/* ---------- ask ---------- */
+.askform { display: flex; gap: 8px; align-items: flex-end; margin: 16px 0 6px; }
+.askform textarea { flex: 1; font-size: 16px; resize: vertical; }
+.qa { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 18px 10px; margin-top: 18px; box-shadow: var(--shadow); }
+.qhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.qhead h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 14px 0 4px; }
+.qhead form { margin: 14px 0 0; }
+.refs { margin-top: 8px; font-size: 14px; }
+.refs ol { margin: 6px 0; }
+
+@media (max-width: 820px) {
+  .mainnav { order: 2; }
+  .askform { flex-direction: column; align-items: stretch; }
+  .pagebar { flex-direction: column; align-items: flex-start; }
+}
+
+[hidden] { display: none !important; }

@@ -11,6 +11,11 @@ A personal website for saving the talks, podcasts and articles you watch or read
    - You can override the category on any item. Your choice sticks, and "Let AI decide again" undoes it. You can also add topics yourself from the sidebar.
 4. Stores everything in a local SQLite database (`vault.db`), sorted by category and searchable.
 
+**Knowledge base** (inspired by Karpathy's "LLM Wiki" idea)
+- **Topics → topic pages.** For every topic and sub-topic, the AI writes one wiki-style page that *combines* all the sources filed there: key ideas, where sources agree or differ, takeaways, tools, open questions and links to related topics. Every claim cites its source, down to the timestamp (click **[2 · 14:20]** to jump to that moment). A page rewrites itself when you save a new source into its topic, and parent topics are marked "outdated" so you can refresh them with one click (**Write missing & outdated pages**).
+- **Ask.** Ask anything; the answer comes only from your saved transcripts, summaries, notes and topic pages, with every claim cited. If your library doesn't cover it, it says so instead of making things up. Past questions are kept.
+- **Export to Obsidian.** On the Topics page, **⬇ Export to Obsidian** downloads a zip of linked markdown notes (one per topic page, source and transcript, plus a home note and your Q&A). Unzip it into an Obsidian vault and open the graph view.
+
 **Ways to add things**
 - Paste a YouTube link (watch, youtu.be, shorts or live) into the top bar.
 - Paste **any web page**, such as a blog, newsletter or conference page. Video Vault finds the YouTube videos on it and lets you tick which ones to save. A page with no videos is saved and summarized as an article.
@@ -70,6 +75,7 @@ The app is a single FastAPI process with SQLite, so it runs on Render, Railway o
 app/main.py      routes, registration and login, background processing
 app/ingest.py    YouTube metadata and transcripts, web page scraping
 app/llm.py       summarization prompt and OpenRouter call
+app/wiki.py      topic pages, search + "Ask my library", Obsidian export
 app/db.py        SQLite schema and queries
 app/templates/   HTML pages
 app/static/      CSS and JS

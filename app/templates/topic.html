@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ cat.name }} · Topics · Video Vault{% endblock %}
+{% block body %}
+<main class="detail" {% if page and page.status == 'building' %}data-poll-topic="{{ cat.id }}"{% endif %}>
+  <p class="crumbs"><a href="/topics">Topics</a>{% if parent %} › <a href="/topics/{{ parent.id }}">{{ parent.name }}</a>{% endif %} › {{ cat.name }}</p>
+
+  <div class="pagebar">
+    <span class="muted small">
+      {{ n_items }} source{{ 's' if n_items != 1 }}
+      {% if page and page.updated_at %} · written {{ page.updated_at }} UTC{% endif %}
+      {% if page and page.stale and page.status == 'ready' %} · <strong class="warntext">new sources since then</strong>{% endif %}
+    </span>
+    <span class="actions">
+      <a class="btn secondary" href="/?cat={{ cat.id }}">Show videos</a>
+      {% if n_items %}
+      <form method="post" action="/topics/{{ cat.id }}/build"><button class="{{ '' if not page or page.stale or page.status != 'ready' else 'secondary' }}" {{ 'disabled' if page and page.status == 'building' }}>
+        {{ 'Write page' if not page or not page.content else 'Rewrite page' }}</button></form>
+      {% endif %}
+    </span>
+  </div>
+
+  {% if page and page.status == 'building' %}
+    <p class="working"><span class="spinner"></span> Writing this page from {{ n_items }} source{{ 's' if n_items != 1 }}… this page refreshes by itself.</p>
+  {% elif page and page.status == 'failed' %}
+    <p class="alert">Couldn't write the page: {{ page.error }}</p>
+  {% endif %}
+
+  {% if html %}
+    <article class="wikipage">{{ html | safe }}</article>
+    <section>
+      <h2>Sources</h2>
+      <ol class="sources">
+        {% for s in sources %}
+          <li><a href="/items/{{ s.item.id }}">{{ s.item.title }}</a> <span class="muted small">{{ s.item.channel }}{% if s.item.duration_seconds %} · {{ s.item.duration_seconds | duration }}{% endif %}</span></li>
+        {% endfor %}
+      </ol>
+    </section>
+  {% elif not n_items %}
+    <div class="empty">No summarized sources in this topic yet.</div>
+  {% elif not page or page.status != 'building' %}
+    <div class="empty">No page yet. Press <strong>Write page</strong> to combine its {{ n_items }} source{{ 's' if n_items != 1 }} into one page.</div>
+  {% endif %}
+
+  {% if node and node.children %}
+  <section>
+    <h2>Sub-topics</h2>
+    <ul class="points">{% for s in node.children if s.total %}<li><a href="/topics/{{ s.id }}">{{ s.name }}</a> <span class="muted small">{{ s.total }}</span></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
