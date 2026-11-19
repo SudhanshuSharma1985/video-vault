@@ -20,7 +20,31 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 BASE = Path(__file__).resolve().parent
+# .env.local (secrets, never committed) is loaded first so its values win over .env (shared settings).
+# Variables already set in the environment win over both.
+load_dotenv(BASE.parent / ".env.local")
 load_dotenv(BASE.parent / ".env")
+
+
+def _ensure_session_secret() -> str:
+    """Use SESSION_SECRET if set; otherwise create a random one and save it to .env.local.
+
+    Never fall back to a fixed value: anyone who knows the secret can forge a login cookie.
+    """
+    value = os.getenv("SESSION_SECRET", "").strip()
+    if value and value not in ("change-me", "dev-secret-change-me"):
+        return value
+    value = secrets.token_hex(32)
+    local = BASE.parent / ".env.local"
+    text = local.read_text(encoding="utf-8") if local.exists() else ""
+    if re.search(r"^SESSION_SECRET=.*$", text, re.M):
+        text = re.sub(r"^SESSION_SECRET=.*$", f"SESSION_SECRET={value}", text, flags=re.M)
+    else:
+        text = text + ("" if not text or text.endswith("\n") else "\n") + f"SESSION_SECRET={value}\n"
+    local.write_text(text, encoding="utf-8")
+    os.environ["SESSION_SECRET"] = value
+    logging.getLogger("vault").warning("No SESSION_SECRET set; generated one and saved it to .env.local")
+    return value
 
 from . import db, ingest, learn, llm, wiki  # noqa: E402  (needs env loaded first)
 
@@ -30,7 +54,7 @@ logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Video Vault")
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET", "dev-secret-change-me"),
+    secret_key=_ensure_session_secret(),
     same_site="lax",
     max_age=60 * 60 * 24 * 30,
 )

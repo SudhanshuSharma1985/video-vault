@@ -6,19 +6,19 @@
 cd video-vault
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env
+copy .env.local.example .env.local
 ```
 
-Edit `.env`:
+Secrets go in **`.env.local`** (git-ignored); everything else is in **`.env`** (committed). `.env.local` wins.
 
-| Setting | Value |
-|---|---|
-| `SESSION_SECRET` | a random value: `python -c "import secrets; print(secrets.token_hex(32))"`. Changing it signs everyone out (no data lost) |
-| `OPENROUTER_API_KEY` | key from openrouter.ai/keys; set a spending limit on the key |
-| `LLM_MODEL` | `deepseek/deepseek-v4.1-flash-1017` (any OpenAI-compatible model works) |
-| `LLM_BASE_URL` | `https://openrouter.ai/api/v1` |
-| `REGISTRATION_OPEN` | `1` until everyone has registered, then `0` |
-| `DATABASE_PATH` | `vault.db` (relative to the `video-vault` folder) |
+| Setting | File | Value |
+|---|---|---|
+| `OPENROUTER_API_KEY` | `.env.local` | key from openrouter.ai/keys; set a spending limit on the key |
+| `SESSION_SECRET` | `.env.local` | leave empty to have one generated on first start. Changing it signs everyone out (no data lost). Anyone who knows it can forge logins |
+| `LLM_MODEL` | `.env` | `deepseek/deepseek-v4.1-flash-1017` (any OpenAI-compatible model works) |
+| `LLM_BASE_URL` | `.env` | `https://openrouter.ai/api/v1` |
+| `REGISTRATION_OPEN` | `.env` | `1` until everyone has registered, then `0` |
+| `DATABASE_PATH` | `.env` | `vault.db` (relative to the `video-vault` folder) |
 
 ## Run
 
@@ -52,6 +52,8 @@ Tests use a throwaway database and a fake model; they never touch `vault.db`, th
 
 ## Backup and restore
 
+- **The git repository holds a snapshot of `vault.db`.** To update it: stop the server (so the database is complete), commit `vault.db`, push. Note the repo is public, so the snapshot (including the account email and password hash) is public too.
+
 - **Backup:** stop the server (or accept a copy that may be a few seconds behind) and copy `vault.db`,
   plus `vault.db-wal` if present. Keep a copy off the PC.
 - **Restore:** stop the server, put the copy back as `vault.db`, delete any `vault.db-wal`/`-shm`, start.
@@ -67,7 +69,7 @@ Tests use a throwaway database and a fake model; they never touch `vault.db`, th
 | Topic pages outdated | Topics → **Write missing & outdated pages** |
 | Stop new sign-ups | `REGISTRATION_OPEN=0` in `.env`, restart |
 | Change model | `LLM_MODEL` in `.env`, restart |
-| Rotate the OpenRouter key | Create a new key, replace it in `.env`, restart, delete the old key on openrouter.ai |
+| Rotate the OpenRouter key | Create a new key, replace it in `.env.local`, restart, delete the old key on openrouter.ai |
 | Someone forgot their password | No reset flow yet. Delete their row in `users` only if they agree to lose their library, or set a new hash with `app.main.hash_password` |
 
 ## Deploying (not done yet)

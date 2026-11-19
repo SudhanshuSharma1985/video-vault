@@ -1,6 +1,9 @@
 .venv/
-.env
-*.db
-*.db-*
+# Secrets for this PC only (API key, session secret). .env itself is committed and has no secrets.
+.env.local
+# The database (vault.db) is committed as a snapshot; SQLite's temporary journal files are not.
+*.db-wal
+*.db-shm
+*.db-journal
 __pycache__/
 .pytest_cache/

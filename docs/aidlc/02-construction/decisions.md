@@ -96,6 +96,11 @@ Each decision: context → decision → consequences. "Superseded" marks decisio
 - **Decision:** `pytest` (dev dependency); `tests/conftest.py` sets a temporary `DATABASE_PATH` and a fake key **before** importing the app (so the real `.env` is never used) and replaces `llm._chat` with a canned-reply fake; web tests use FastAPI's `TestClient`; the digest thread is disabled in tests.
 - **Consequences:** 39 tests run in ~5 s, cost nothing, and never touch YouTube or real data. Model quality still needs a real-model check on a database copy.
 
+### ADR-021 Commit `.env` and a `vault.db` snapshot; secrets in `.env.local`
+- **Context:** The owner wants settings and data in the (public) GitHub repo, without the API key.
+- **Decision:** `.env` holds only non-secret settings and is committed. `OPENROUTER_API_KEY` and `SESSION_SECRET` move to `.env.local` (git-ignored, loaded first so it wins). If no session secret is set, a random one is generated into `.env.local`; there is no fixed fallback. `vault.db` is committed as a snapshot after a WAL checkpoint; `-wal`/`-shm`/`-journal` files stay ignored.
+- **Consequences:** A clone runs with the library included. **The public repo exposes the snapshot's content, including the account's email and password hash (scrypt, salted) and full transcripts**: the owner chose this knowingly over a cleaned copy or a private repo. Every snapshot stays in git history even if later removed. The binary file grows the repo with each commit.
+
 ---
 
 ## Superseded

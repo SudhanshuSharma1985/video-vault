@@ -60,6 +60,23 @@ def test_t5_7_odd_search_input_does_not_crash(user):  # T-5.7
             db.search_chunks(user, fq, 5)
 
 
+@pytest.mark.parametrize("start", ["", "change-me"])
+def test_missing_session_secret_is_generated_and_saved(tmp_path, monkeypatch, start):
+    """A fresh clone must never sign cookies with a known default secret (ADR-021)."""
+    from app import main
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (tmp_path / ".env.local").write_text("OPENROUTER_API_KEY=x\n", encoding="utf-8")
+    monkeypatch.setattr(main, "BASE", app_dir)
+    monkeypatch.setenv("SESSION_SECRET", start)
+    secret = main._ensure_session_secret()
+    assert len(secret) == 64 and secret not in ("change-me", "dev-secret-change-me")
+    saved = (tmp_path / ".env.local").read_text(encoding="utf-8")
+    assert f"SESSION_SECRET={secret}" in saved and "OPENROUTER_API_KEY=x" in saved
+    # Next start reuses it instead of making a new one.
+    assert main._ensure_session_secret() == secret
+
+
 def test_t3_3_items_are_private(user):  # T-3.3
     other = db.register_user("other@example.com", "O", "scrypt$1$1$1$00$00")
     iid = make_item(user, "Mine")

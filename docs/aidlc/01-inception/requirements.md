@@ -57,7 +57,7 @@ IDs are referenced from the user stories, the test plan and the design decisions
 | **NFR-SEC-1** | Passwords are never stored in plain text | Salted scrypt hashes |
 | **NFR-SEC-2** | Password guessing is slowed | 1 s delay per failure; 10 failures in 5 min per IP pauses login |
 | **NFR-SEC-3** | AI-written text can't run code in the browser | Markdown rendered with HTML disabled; unsafe link schemes refused |
-| **NFR-SEC-4** | Secrets stay out of the repo | `.env` (and `vault.db`) are git-ignored |
+| **NFR-SEC-4** | Secrets stay out of the repo | API key and session secret live in `.env.local` (git-ignored); `.env` holds only non-secret settings. `vault.db` is committed by the owner's choice (see ADR-021) |
 | **NFR-SEC-5** | One account can't read another's data | Every query filters on `user_id` |
 | **NFR-PERF-1** | Pages load instantly; long work happens in the background with live status | FastAPI background tasks + polling |
 | **NFR-PERF-2** | Filing from metadata takes ≈ 2 s; a summary < 1 min for a 3-hour video | Measured: 2 s classify; 14–17 s summary for 100k-character transcripts |

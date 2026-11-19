@@ -36,12 +36,13 @@ A personal website for saving the talks, podcasts and articles you watch or read
 cd video-vault
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env
+copy .env.local.example .env.local
 ```
-Then set `SESSION_SECRET` in `.env` to a random value:
-```bash
-python -c "import secrets; print(secrets.token_hex(32))"
-```
+Settings live in two files:
+- **`.env`** (committed): model, database path, registration on/off. No secrets.
+- **`.env.local`** (never committed, see `.gitignore`): your `OPENROUTER_API_KEY` and `SESSION_SECRET`. Values here override `.env`. If `SESSION_SECRET` is empty, a random one is generated into this file on first start.
+
+**The repository includes `vault.db`** (a snapshot of the library: videos, summaries, transcripts, topics, flashcards, digests, and the account's email and password hash). A fresh clone starts with that library; sign in with the existing account, or register a new one (which gets an empty library). Commit `vault.db` again to update the snapshot; stop the server first so it's complete.
 
 ### 2. Accounts
 Nothing to configure. Open http://localhost:8000/register and create an account with any email address (Gmail or otherwise) and a password of at least 8 characters. After that, sign in at `/login`. Anyone can register their own account, and each account has a separate library.
@@ -52,7 +53,7 @@ Nothing to configure. Open http://localhost:8000/register and create an account 
 
 ### 3. Summaries (OpenRouter)
 1. Create a key at https://openrouter.ai/keys and add a few dollars of credit.
-2. Put it in `.env` as `OPENROUTER_API_KEY`.
+2. Put it in `.env.local` as `OPENROUTER_API_KEY`.
 
 The default model is `deepseek/deepseek-v4.1-flash-1017` ($0.15 per million input tokens, $0.60 per million output tokens). A 45-minute talk is about 12k tokens, so it costs **well under $0.01**. A 3-hour podcast costs about 1–2 cents. To use a different model, change `LLM_MODEL`. Any OpenAI-compatible API works through `LLM_BASE_URL`.
 
