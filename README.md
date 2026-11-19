@@ -70,6 +70,9 @@ Then open http://localhost:8000.
 ## Deploying later
 The app is a single FastAPI process with SQLite, so it runs on Render, Railway or Fly.io with a persistent disk for `vault.db`. Online, use a long password and HTTPS. Note that YouTube often blocks transcript requests from cloud server IPs. If that happens, the hosted app needs a proxy setting for `youtube-transcript-api`.
 
+## Design documents
+[`docs/aidlc/`](docs/aidlc/README.md) holds the AI-DLC documents: intent, requirements, user stories, units of work, domain model, architecture, design decisions, test plan, runbook, monitoring and the lessons from v1. Start there before building the next feature.
+
 ## Files
 ```
 app/main.py      routes, registration and login, background processing

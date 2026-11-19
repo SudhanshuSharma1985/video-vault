@@ -1,0 +1,58 @@
+# Requirements
+
+IDs are referenced from the user stories, the test plan and the design decisions.
+
+## Functional
+
+### Saving (FR-1)
+- **FR-1.1** Save a YouTube link in any form (watch, youtu.be, shorts, live, embed, m.youtube) as one item per video.
+- **FR-1.2** Save any web page: if it contains YouTube videos, list them (with title and channel) and let the user pick; otherwise save the page itself as an article.
+- **FR-1.3** Save from any site via a bookmarklet (asks for confirmation before saving).
+- **FR-1.4** The same URL can't be saved twice by the same user.
+- **FR-1.5** Store metadata: title, channel, thumbnail, length, publish date, description.
+- **FR-1.6** Store the transcript (YouTube captions, any language; English/Hindi preferred) or the page text.
+
+### Summaries and filing (FR-2)
+- **FR-2.1** For each item, generate: a 2–4 sentence brief, 6–15 key points, a timestamped outline, a list of tools/papers/books/people mentioned, and tags.
+- **FR-2.2** File each item into a two-level topic tree (topic › sub-topic), reusing existing topics where they fit and creating new ones otherwise. Start from a default list of 10 topics.
+- **FR-2.3** File immediately from title and metadata (before the transcript), then refine from the full summary.
+- **FR-2.4** The user can move an item to any topic; a manual choice survives re-summarizing until the user picks "Let AI decide again". Users can also add topics by hand.
+- **FR-2.5** Items can be retried / re-summarized.
+
+### Accounts (FR-3)
+- **FR-3.1** Register with any email and a password (≥ 8 characters, typed twice). Sign in with email and password.
+- **FR-3.2** Each account sees only its own items, topics, pages and questions.
+- **FR-3.3** Registration can be closed with a setting.
+
+### Library (FR-4)
+- **FR-4.1** Browse all items or one topic (a topic includes its sub-topics), with counts in a collapsible sidebar tree.
+- **FR-4.2** Search titles, briefs, key points, tags, mentions and notes.
+- **FR-4.3** Item page: embedded player, summary, clickable outline timestamps, mentions, personal notes, transcript.
+- **FR-4.4** Delete an item.
+
+### Knowledge base (FR-5)
+- **FR-5.1** One AI-written page per topic that synthesizes all of its sources (overview, key ideas, agreements/differences, takeaways, tools, open questions, related topics), citing the source and timestamp for every claim.
+- **FR-5.2** A topic's page rewrites itself when a new source lands in it; parent topics are flagged as outdated; one button refreshes all missing or outdated pages.
+- **FR-5.3** "Ask my library": answer questions only from the user's transcripts, summaries, notes and topic pages, citing excerpts (with timestamps), and say so when the library doesn't contain the answer. Keep question history.
+- **FR-5.4** Export everything as a zip of linked markdown notes for Obsidian (topic pages, sources, transcripts, Q&A, home note).
+
+## Quality (non-functional)
+
+| ID | Requirement | How it's met |
+|---|---|---|
+| **NFR-COST-1** | A typical video costs < 1¢ to process; a question < 1¢; a topic page < 1¢ | DeepSeek V4.1 Flash; topic pages built from summaries, not transcripts |
+| **NFR-COST-2** | No model call can reserve or spend unbounded tokens | `max_tokens` on every call (300 classify / 8000 summary / 6000 page / 2500 answer) |
+| **NFR-REL-1** | An outside failure (YouTube, OpenRouter, a web page) never destroys saved data | Saved transcripts reused on retry; empty values never overwrite stored ones |
+| **NFR-REL-2** | Every failure leaves the item in a clear, retryable state with a human-readable message | `status=failed` + `error`; Retry button |
+| **NFR-REL-3** | Model output problems (cut-off reply, slightly broken JSON, empty reply) are handled | Thinking disabled; retry with 2× tokens on `finish_reason=length`; JSON repair |
+| **NFR-REL-4** | Work interrupted by a restart is not left "in progress" forever | Startup marks pending/processing items and building pages as failed |
+| **NFR-SEC-1** | Passwords are never stored in plain text | Salted scrypt hashes |
+| **NFR-SEC-2** | Password guessing is slowed | 1 s delay per failure; 10 failures in 5 min per IP pauses login |
+| **NFR-SEC-3** | AI-written text can't run code in the browser | Markdown rendered with HTML disabled; unsafe link schemes refused |
+| **NFR-SEC-4** | Secrets stay out of the repo | `.env` (and `vault.db`) are git-ignored |
+| **NFR-SEC-5** | One account can't read another's data | Every query filters on `user_id` |
+| **NFR-PERF-1** | Pages load instantly; long work happens in the background with live status | FastAPI background tasks + polling |
+| **NFR-PERF-2** | Filing from metadata takes ≈ 2 s; a summary < 1 min for a 3-hour video | Measured: 2 s classify; 14–17 s summary for 100k-character transcripts |
+| **NFR-OPS-1** | Runs on a Windows PC behind antivirus HTTPS inspection | `truststore` uses the Windows certificate store |
+| **NFR-OPS-2** | All data in one file that can be backed up by copying | SQLite `vault.db` |
+| **NFR-LIM-1** | Respect YouTube rate limits; tell the user when blocked | Detect `IpBlocked`/`RequestBlocked`; never re-fetch a saved transcript |

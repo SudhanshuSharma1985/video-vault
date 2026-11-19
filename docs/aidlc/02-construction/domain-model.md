@@ -1,0 +1,76 @@
+# Domain model
+
+All data lives in one SQLite file (`vault.db`, WAL mode, foreign keys on). Schema: `app/db.py`
+(`SCHEMA`, `WIKI_SCHEMA`, and the migrations in `init_db`).
+
+```
+User 1 ──< Category (topic tree, 2 levels) 1 ──< Item
+ │            │  parent_id → Category              │
+ │            └── 1 ── 0..1 TopicPage              │
+ ├──< Item ─────────────────────────────────────────┘
+ ├──< Chunk (search index; from Items and TopicPages)
+ └──< Question
+```
+
+## Entities
+
+### User (`users`)
+| Field | Notes |
+|---|---|
+| id | |
+| email | unique, case-insensitive (`idx_users_email` on `lower(email)`) |
+| name | |
+| password_hash | `scrypt$n$r$p$salt$hash`; NULL only for a pre-registration account, which the first registrant adopts |
+| google_sub | legacy name; holds `local:<email>` (unique) |
+
+### Category (`categories`): a topic or sub-topic
+| Field | Notes |
+|---|---|
+| id, user_id | |
+| name | unique per user (any level); the model's names are cleaned to Title Case, ≤ 60 chars |
+| parent_id | NULL = top-level topic; set = sub-topic. Only two levels |
+
+Rules: defaults are seeded on registration (AI System Design, Inference Engineering, LLM Breakthroughs,
+SLM Pre-training, Fine-tuning, Reinforcement Learning, Podcasts, Finance, Books, General).
+`ensure_category` reuses any existing category with the same name before creating one.
+
+### Item (`items`): one saved video or article
+| Group | Fields |
+|---|---|
+| identity | id, user_id, url (unique per user), source (`youtube` \| `web`), video_id |
+| metadata | title, channel, channel_url, thumbnail, description, published, duration_seconds |
+| content | transcript (YouTube: lines `[h:mm:ss] text`; web: page text) |
+| AI output | brief, key_points[], sections[{title, start_seconds, summary}], mentions[{name, kind, note}], tags[] (JSON columns) |
+| filing | category_id (a leaf or top-level category), category_manual (1 = user's choice, kept) |
+| user | notes |
+| state | status (`pending` → `processing` → `done` \| `failed`), error, created_at, updated_at |
+
+### TopicPage (`topic_pages`): one per category
+| Field | Notes |
+|---|---|
+| category_id (PK), user_id | |
+| content | markdown with `[S2 14:20]` citations and `[[Topic]]` links |
+| sources | item ids in citation order (S1 = first) |
+| status | `none` \| `building` \| `ready` \| `failed`; error |
+| stale | 1 when sources changed after the page was written |
+| updated_at | |
+
+A top-level topic's page draws on the items in it **and** in its sub-topics (max 60, newest).
+
+### Chunk (`chunks`, an FTS5 virtual table, porter stemming)
+Searchable text pieces: `text, item_id, category_id, user_id, start_seconds, kind`.
+`kind` ∈ `summary` (brief + key points, one per outline section), `transcript` (~1,200 characters,
+with the start time), `text` (article), `notes`, `topic` (topic page, ~1,500 characters).
+FTS5 has no foreign keys: chunks are deleted explicitly when an item is deleted or re-indexed.
+
+### Question (`questions`)
+`question, answer` (markdown with `[E3]` citations), `refs` (JSON: n, kind, item_id/category_id,
+title, start, url), created_at.
+
+## State machines
+
+**Item:** `pending` → `processing` → `done` | `failed`. Retry/Re-summarize → `pending`.
+A server restart turns `pending`/`processing` into `failed` ("Interrupted by a server restart").
+
+**TopicPage:** `none` → `building` → `ready` | `failed`; `ready` + a source change → `stale=1`;
+rebuild → `building`. Restart turns `building` into `failed`.

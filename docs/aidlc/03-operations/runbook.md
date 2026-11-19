@@ -1,0 +1,65 @@
+# Runbook
+
+## Install (Windows)
+
+```bash
+cd video-vault
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+copy .env.example .env
+```
+
+Edit `.env`:
+
+| Setting | Value |
+|---|---|
+| `SESSION_SECRET` | a random value: `python -c "import secrets; print(secrets.token_hex(32))"`. Changing it signs everyone out (no data lost) |
+| `OPENROUTER_API_KEY` | key from openrouter.ai/keys; set a spending limit on the key |
+| `LLM_MODEL` | `deepseek/deepseek-v4.1-flash-1017` (any OpenAI-compatible model works) |
+| `LLM_BASE_URL` | `https://openrouter.ai/api/v1` |
+| `REGISTRATION_OPEN` | `1` until everyone has registered, then `0` |
+| `DATABASE_PATH` | `vault.db` (relative to the `video-vault` folder) |
+
+## Run
+
+```bash
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+Open http://localhost:8000 and register at `/register`.
+
+On startup the app: creates or upgrades the database (migrations are automatic and additive), marks
+interrupted work as failed, and indexes any summarized items that aren't searchable yet.
+
+## Upgrade
+
+1. Stop the server.
+2. Copy `vault.db` somewhere safe (see Backup).
+3. `git pull` (or replace the code), then `pip install -r requirements.txt`.
+4. Start the server; check the log for errors.
+
+## Backup and restore
+
+- **Backup:** stop the server (or accept a copy that may be a few seconds behind) and copy `vault.db`,
+  plus `vault.db-wal` if present. Keep a copy off the PC.
+- **Restore:** stop the server, put the copy back as `vault.db`, delete any `vault.db-wal`/`-shm`, start.
+- **Partial restore** (one item's lost transcript or summary): attach the backup in SQLite and copy
+  the columns for that item id. This was done once in v1, see learnings L-6.
+- The Obsidian export is a readable copy of everything except passwords and settings.
+
+## Common tasks
+
+| Task | How |
+|---|---|
+| Item stuck as failed | Open it → **Retry**. If the error says YouTube is blocking, wait a few hours or switch network (phone hotspot) |
+| Topic pages outdated | Topics → **Write missing & outdated pages** |
+| Stop new sign-ups | `REGISTRATION_OPEN=0` in `.env`, restart |
+| Change model | `LLM_MODEL` in `.env`, restart |
+| Rotate the OpenRouter key | Create a new key, replace it in `.env`, restart, delete the old key on openrouter.ai |
+| Someone forgot their password | No reset flow yet. Delete their row in `users` only if they agree to lose their library, or set a new hash with `app.main.hash_password` |
+
+## Deploying (not done yet)
+
+Render / Railway / Fly.io with a persistent disk for `vault.db`; set `.env` values as environment
+variables; serve over HTTPS; `REGISTRATION_OPEN=0` after registering. **Known blocker:** YouTube often
+blocks transcript requests from cloud server IPs; a proxy or transcript API is needed first.

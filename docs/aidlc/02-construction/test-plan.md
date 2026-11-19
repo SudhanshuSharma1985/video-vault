@@ -1,0 +1,80 @@
+# Test plan
+
+**Status: there is no automated test suite yet.** Each check below was verified once during development
+with a script or in the browser (column "v1"). Turning these into `pytest` tests is backlog item 1.
+Model calls should be tested with a fake HTTP response (as was done in v1) so tests are free and
+deterministic. YouTube should be tested with recorded responses, never live, because live calls can
+get the network blocked (see learnings).
+
+Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verified
+
+## U1 Ingest
+
+| ID | Check | Req | v1 |
+|---|---|---|---|
+| T-1.1 | All YouTube URL forms → the same 11-character id; non-YouTube → none | FR-1.1 | ✅ |
+| T-1.2 | Page with embedded/linked videos → ids found, deduplicated | FR-1.2 | ✅ |
+| T-1.3 | Page without videos → saved as article with title and text | FR-1.2 | ✅ |
+| T-1.4 | Duplicate URL → existing item opened, no new row | FR-1.4 | ⚠️ |
+| T-1.5 | Transcript blocked (`IpBlocked`) → item failed with "retry in a few hours"; title/thumbnail still saved | NFR-LIM-1 | ✅ |
+| T-1.6 | No captions → summary from description, marked as such | FR-1.6 | ⬜ |
+
+## U2 Summarize & file
+
+| ID | Check | Req | v1 |
+|---|---|---|---|
+| T-2.1 | Summary JSON mapped to brief / key points / sections / mentions / tags | FR-2.1 | ✅ |
+| T-2.2 | Classify returns an existing topic → reused; new name → created under the right parent | FR-2.2 | ✅ |
+| T-2.3 | Model names an existing sub-topic as the top topic → filed there, no duplicate | FR-2.2 | ⬜ |
+| T-2.4 | Classify happens before the transcript; failure of classify doesn't fail the item | FR-2.3 | ✅ |
+| T-2.5 | Manual category survives re-summarize; "Let AI decide again" re-files | FR-2.4 | ⚠️ |
+| T-2.6 | Re-summarize reuses the saved transcript and never calls YouTube | NFR-REL-1 | ✅ |
+| T-2.7 | Empty metadata from a blocked fetch never overwrites stored values | NFR-REL-1 | ✅ |
+| T-2.8 | `finish_reason=length` → one retry with 2× tokens | NFR-REL-3 | ⬜ |
+| T-2.9 | Slightly broken JSON is repaired; empty reply → clear error | NFR-REL-3 | ✅ |
+| T-2.10 | Every request carries `max_tokens` and `reasoning.enabled=false` | NFR-COST-2 | ✅ |
+| T-2.11 | Restart during processing → item `failed`, retryable | NFR-REL-4 | ⬜ |
+
+## U3 Accounts
+
+| ID | Check | Req | v1 |
+|---|---|---|---|
+| T-3.1 | Register: invalid email, short password, mismatch, duplicate (any case) → messages | FR-3.1 | ✅ |
+| T-3.2 | Login right/wrong; logout; protected pages redirect to login | FR-3.1 | ✅ |
+| T-3.3 | User B can't open user A's item, topic page or question (404) | NFR-SEC-5 | ✅ (items) / ⬜ (topics, questions) |
+| T-3.4 | 10 wrong passwords in 5 min → paused | NFR-SEC-2 | ⬜ |
+| T-3.5 | Password stored as scrypt hash | NFR-SEC-1 | ✅ |
+| T-3.6 | Stale session after DB reset → login page, no redirect loop | | ✅ |
+| T-3.7 | First registrant adopts the pre-registration account; later ones get empty libraries | ADR-009 | ✅ |
+
+## U4 Library
+
+| ID | Check | Req | v1 |
+|---|---|---|---|
+| T-4.1 | Topic view includes sub-topic items; counts roll up in the sidebar | FR-4.1 | ✅ |
+| T-4.2 | Search matches title, key points, notes, mentions | FR-4.2 | ⚠️ |
+| T-4.3 | Delete removes the item and its search chunks and marks its topic stale | FR-4.4 | ⬜ |
+
+## U5 Knowledge base
+
+| ID | Check | Req | v1 |
+|---|---|---|---|
+| T-5.1 | Citation rendering: `[S1 14:20]` → link to the video at 860 s; `[S1, S2 3:05]` → two links; `[S9]` (no such source) dropped | FR-5.1 | ✅ |
+| T-5.2 | `[[Existing Topic]]` → link; unknown → plain bold text | FR-5.1 | ✅ |
+| T-5.3 | Model HTML (`<script>`) is shown as text | NFR-SEC-3 | ✅ |
+| T-5.4 | Item done → its topic page rebuilds; parent marked stale | FR-5.2 | ⚠️ |
+| T-5.5 | Two rebuilds of one topic at once → no overlap, one extra rebuild | FR-5.2 | ⬜ |
+| T-5.6 | Backfill indexes every done item once (second run indexes 0) | FR-5.3 | ✅ |
+| T-5.7 | FTS query built from odd input (quotes, parentheses, OR/AND) doesn't crash | FR-5.3 | ✅ |
+| T-5.8 | Off-topic question → "library does not contain the answer" | FR-5.3 | ✅ (live model) |
+| T-5.9 | ≤3 excerpts per source, ≤14 total | FR-5.3 | ✅ |
+| T-5.10 | Export: every `[[link]]` in every note resolves to a note in the zip | FR-5.4 | ⬜ |
+| T-5.11 | Export filenames are valid on Windows and unique | FR-5.4 | ⚠️ |
+
+## Manual / exploratory (before each release)
+
+- Save one short and one 2-hour video; check summary, topic, outline links.
+- Open Topics: all badges "page ready"; open one page, click a timestamp citation.
+- Ask one on-topic and one off-topic question.
+- Export to Obsidian, open in Obsidian, check graph view.
+- Phone-width layout of Library, item page, Topics, Ask.
