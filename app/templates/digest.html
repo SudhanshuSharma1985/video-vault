@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Digest · Video Vault{% endblock %}
+{% block body %}
+<main class="detail" {% if building %}data-poll-digest="{{ digest.id if digest else 0 }}"{% endif %}>
+  <div class="pagebar">
+    <span class="muted small">A new digest is written every 7 days while Video Vault is running.</span>
+    <form method="post" action="/digest/new"><button class="secondary" {{ 'disabled' if building or not llm_ready }}>Write one now</button></form>
+  </div>
+  {% if building %}<p class="working"><span class="spinner"></span> Writing your digest… this page refreshes by itself.</p>{% endif %}
+
+  {% if digest %}
+    <p class="muted small">{{ digest.period_start[:10] }} → {{ digest.period_end[:10] }}</p>
+    <div class="statrow">
+      <div><strong>{{ digest.stats.saved or 0 }}</strong><span>saved</span></div>
+      <div><strong>{{ digest.stats.watched or 0 }}</strong><span>watched</span></div>
+      <div><strong>{{ digest.stats.reviews or 0 }}</strong><span>cards reviewed</span></div>
+      <div><strong>{{ digest.stats.queue or 0 }}</strong><span>to watch</span></div>
+    </div>
+    <article class="wikipage digest">{{ html | safe }}</article>
+  {% elif not building %}
+    <div class="empty">No digest yet. Save a few videos and press <strong>Write one now</strong>, or wait for the weekly one.</div>
+  {% endif %}
+
+  {% if history | length > 1 %}
+  <section>
+    <h2>Earlier digests</h2>
+    <ul class="points">{% for d in history %}{% if not digest or d.id != digest.id %}
+      <li><a href="/digest/{{ d.id }}">{{ d.period_start[:10] }} → {{ d.period_end[:10] }}</a> <span class="muted small">{{ d.stats.saved or 0 }} saved, {{ d.stats.watched or 0 }} watched</span></li>
+    {% endif %}{% endfor %}</ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

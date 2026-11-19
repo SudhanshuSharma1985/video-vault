@@ -75,6 +75,27 @@ Each decision: context → decision → consequences. "Superseded" marks decisio
 - **Decision:** Download a zip of linked notes; the user replaces the folder to update.
 - **Consequences:** No writes into the user's vault folder from the app (safer). No incremental sync.
 
+### ADR-016 Simplified SM-2 for flashcard scheduling
+- **Context:** Proven, simple, explainable; no need for FSRS-level tuning at this scale.
+- **Decision:** Four ratings; Again → 10 min and ease −0.2 (floor 1.3); Good → 1, 3, then interval × ease; Easy → 4 days / ×ease×1.3, ease +0.15; Hard grows slowly; cap 10 years. Every review is logged (`reviews`) for stats.
+- **Consequences:** Predictable, tested intervals (`tests/test_learn.py`). No per-user optimisation.
+
+### ADR-017 Cards on first "Watched", from the summary (not the transcript)
+- **Decision:** Generated once when an item first becomes Watched (or on request, replacing the old ones); built from brief, key points and outline so they're cheap (~3 s) and can link timestamps.
+- **Consequences:** Cards are only as good as the summary. "Remake" resets review history for that item.
+
+### ADR-018 Learning paths on request, validated
+- **Decision:** Built only when asked (cost control); the model's order is validated so every item appears exactly once (missing ones appended, duplicates dropped, unknown levels → intermediate). Staleness is detected by comparing the stored item set with the topic's current items, not by flags.
+- **Consequences:** No silent gaps in a path; the user decides when to rebuild. The queue keeps a parent topic's path together across sub-topics.
+
+### ADR-019 Weekly digest in-app via an in-process scheduler
+- **Decision:** A daemon thread checks hourly and writes a digest for any user whose last one is ≥ 7 days old; manual "Write one now"; unread flag. Picks are limited to the user's queue. No email in v1.1.
+- **Consequences:** Only runs while the server runs (a missed week is written on the next start). Email needs SMTP setup (backlog).
+
+### ADR-020 Automated tests with a fake model and throwaway databases
+- **Decision:** `pytest` (dev dependency); `tests/conftest.py` sets a temporary `DATABASE_PATH` and a fake key **before** importing the app (so the real `.env` is never used) and replaces `llm._chat` with a canned-reply fake; web tests use FastAPI's `TestClient`; the digest thread is disabled in tests.
+- **Consequences:** 39 tests run in ~5 s, cost nothing, and never touch YouTube or real data. Model quality still needs a real-model check on a database copy.
+
 ---
 
 ## Superseded

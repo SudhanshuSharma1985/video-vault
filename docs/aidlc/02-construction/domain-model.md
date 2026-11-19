@@ -67,6 +67,19 @@ FTS5 has no foreign keys: chunks are deleted explicitly when an item is deleted 
 `question, answer` (markdown with `[E3]` citations), `refs` (JSON: n, kind, item_id/category_id,
 title, start, url), created_at.
 
+## Learning entities (v1.1)
+
+**Item** gains `watch_status` (`to_watch` default \| `watching` \| `watched`), `watched_at`,
+`cards_status` (`none` \| `generating` \| `ready` \| `failed`), `cards_error`.
+**Category** gains `created_at` (NULL for topics that existed before v1.1, so they never count as "new").
+
+| Table | Key fields |
+|---|---|
+| `flashcards` | item_id (cascade), question, answer, start_seconds, SM-2 state: ease, interval_days, reps, lapses, due (UTC text, comparable), last_reviewed |
+| `reviews` | card_id (cascade), rating 0–3, reviewed_at (for stats and the digest) |
+| `learning_paths` | category_id (PK), intro, steps `[{item_id, level, why, learn}]`, gaps, item_ids (the set it was built from), status, error |
+| `digests` | period_start/end, content (markdown with `[S#]`), sources (item ids), stats (JSON), seen |
+
 ## State machines
 
 **Item:** `pending` → `processing` → `done` | `failed`. Retry/Re-summarize → `pending`.

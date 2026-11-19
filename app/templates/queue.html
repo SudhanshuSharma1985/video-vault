@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}To watch · Video Vault{% endblock %}
+{% block body %}
+<main class="detail wide">
+  <h1>To watch</h1>
+  <p class="muted">{{ q.count }} video{{ 's' if q.count != 1 }} not watched yet{% if q.total_seconds %}, about {{ (q.total_seconds / 3600) | round(1) }} hours{% endif %}.
+    Grouped by topic. Where a topic has a <strong>learning path</strong>, videos are in path order (basics first).</p>
+
+  {% if q.watching %}
+  <section>
+    <h2>Continue watching</h2>
+    {% for it in q.watching %}{% set back = '/queue' %}{% include "_queue_row.html" %}{% endfor %}
+  </section>
+  {% endif %}
+
+  {% for g in q.groups %}
+  <section class="qgroup">
+    <div class="qhead">
+      <h2>{{ g.label }} <span class="muted small">{{ g['items'] | length }}</span></h2>
+      {% if g.cat_id %}
+        <a class="btn secondary small" href="/topics/{{ g.cat_id }}/path">{{ '🧭 Learning path' if g.has_path else '🧭 Make a learning path' }}</a>
+      {% endif %}
+    </div>
+    {% for it in g['items'] %}{% set back = '/queue' %}{% include "_queue_row.html" %}{% endfor %}
+  </section>
+  {% endfor %}
+
+  {% if not q.count %}
+    <div class="empty">Nothing left to watch. 🎉 Save something new, or review your flashcards.</div>
+  {% endif %}
+</main>
+{% endblock %}

@@ -17,6 +17,12 @@
   if (self) poll(`/api/items/${self.dataset.pollSelf}/status`, finished);
   const topic = document.querySelector("[data-poll-topic]");
   if (topic) poll(`/api/topics/${topic.dataset.pollTopic}/status`, finished);
+  const path = document.querySelector("[data-poll-path]");
+  if (path) poll(`/api/topics/${path.dataset.pollPath}/path/status`, finished);
+  const cards = document.querySelector("[data-poll-cards]");
+  if (cards) poll(`/api/items/${cards.dataset.pollCards}/cards/status`, (j) => j.status !== "generating");
+  const digest = document.querySelector("[data-poll-digest]");
+  if (digest) poll("/api/digest/latest", (j) => String(j.id) !== digest.dataset.pollDigest);
   const index = document.querySelector("[data-poll-topics]");
   if (index && index.querySelector(".badge.warn .spinner")) poll("/api/topics/status", (j) => j.building === 0);
 })();

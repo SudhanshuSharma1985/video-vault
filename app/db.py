@@ -107,6 +107,67 @@ def init_db():
         if "category_manual" not in cols("items"):
             c.execute("ALTER TABLE items ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0")
         c.executescript(WIKI_SCHEMA)
+        # Learning features: watch status, flashcards, learning paths, digests.
+        if "watch_status" not in cols("items"):
+            c.execute("ALTER TABLE items ADD COLUMN watch_status TEXT NOT NULL DEFAULT 'to_watch'")
+            c.execute("ALTER TABLE items ADD COLUMN watched_at TEXT")
+        if "cards_status" not in cols("items"):
+            c.execute("ALTER TABLE items ADD COLUMN cards_status TEXT NOT NULL DEFAULT 'none'")
+            c.execute("ALTER TABLE items ADD COLUMN cards_error TEXT")
+        if "created_at" not in cols("categories"):
+            c.execute("ALTER TABLE categories ADD COLUMN created_at TEXT")  # NULL = existed before tracking
+        c.executescript(LEARN_SCHEMA)
+
+
+LEARN_SCHEMA = """
+-- Spaced-repetition flashcards made from an item's key points (SM-2 scheduling).
+CREATE TABLE IF NOT EXISTS flashcards (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    start_seconds INTEGER,                  -- where in the video this is explained
+    ease REAL NOT NULL DEFAULT 2.5,
+    interval_days REAL NOT NULL DEFAULT 0,
+    reps INTEGER NOT NULL DEFAULT 0,
+    lapses INTEGER NOT NULL DEFAULT 0,
+    due TEXT NOT NULL,                      -- UTC 'YYYY-MM-DD HH:MM:SS'
+    last_reviewed TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_cards_due ON flashcards(user_id, due);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    card_id INTEGER NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL,                -- 0 again, 1 hard, 2 good, 3 easy
+    reviewed_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+-- An AI-ordered path through a topic's items, from basics to advanced.
+CREATE TABLE IF NOT EXISTS learning_paths (
+    category_id INTEGER PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    intro TEXT,
+    steps TEXT DEFAULT '[]',                -- [{item_id, level, why, learn}]
+    gaps TEXT,
+    item_ids TEXT DEFAULT '[]',             -- the items the path was built from (to detect changes)
+    status TEXT NOT NULL DEFAULT 'none',    -- none | building | ready | failed
+    error TEXT,
+    updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS digests (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    content TEXT,                           -- markdown with [S1] references to items
+    sources TEXT DEFAULT '[]',              -- item ids, S1 = first
+    stats TEXT DEFAULT '{}',
+    seen INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+"""
 
 
 WIKI_SCHEMA = """
@@ -248,8 +309,8 @@ def ensure_category(uid: int, name: str, parent_id: int | None = None) -> int:
         r = _find_category(c, uid, name)
         if r:
             return r["id"]
-        c.execute("INSERT OR IGNORE INTO categories (user_id, name, parent_id) VALUES (?, ?, ?)",
-                  (uid, name, parent_id))
+        c.execute("INSERT OR IGNORE INTO categories (user_id, name, parent_id, created_at) "
+                  "VALUES (?, ?, ?, CURRENT_TIMESTAMP)", (uid, name, parent_id))
         return _find_category(c, uid, name)["id"]
 
 
@@ -318,9 +379,10 @@ def delete_item(uid: int, item_id: int) -> None:
 
 
 def list_items(uid: int, category_id: int | None = None, q: str | None = None,
-               uncategorized: bool = False) -> list[dict]:
+               uncategorized: bool = False, watch: str | None = None) -> list[dict]:
     sql = f"""SELECT i.id, i.url, i.source, i.title, i.channel, i.thumbnail, i.brief, i.tags,
-                    i.status, i.error, i.duration_seconds, i.created_at, {CATEGORY_LABEL} AS category,
+                    i.status, i.error, i.duration_seconds, i.created_at, i.watch_status,
+                    {CATEGORY_LABEL} AS category,
                     '[]' AS key_points, '[]' AS sections, '[]' AS mentions
              FROM items i LEFT JOIN categories cat ON cat.id = i.category_id
              LEFT JOIN categories par ON par.id = cat.parent_id
@@ -332,6 +394,9 @@ def list_items(uid: int, category_id: int | None = None, q: str | None = None,
         args += [category_id, category_id]
     elif uncategorized:
         sql += " AND i.category_id IS NULL"
+    if watch in ("to_watch", "watching", "watched"):
+        sql += " AND i.watch_status=?"
+        args.append(watch)
     if q:
         like = f"%{q}%"
         sql += """ AND (i.title LIKE ? OR i.channel LIKE ? OR i.brief LIKE ? OR i.tags LIKE ?

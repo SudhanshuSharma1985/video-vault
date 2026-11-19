@@ -12,6 +12,7 @@
     </span>
     <span class="actions">
       <a class="btn secondary" href="/?cat={{ cat.id }}">Show videos</a>
+      {% if n_items >= 2 %}<a class="btn secondary" href="/topics/{{ cat.id }}/path">🧭 Learning path</a>{% endif %}
       {% if n_items %}
       <form method="post" action="/topics/{{ cat.id }}/build"><button class="{{ '' if not page or page.stale or page.status != 'ready' else 'secondary' }}" {{ 'disabled' if page and page.status == 'building' }}>
         {{ 'Write page' if not page or not page.content else 'Rewrite page' }}</button></form>

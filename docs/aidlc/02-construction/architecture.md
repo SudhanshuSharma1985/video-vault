@@ -20,6 +20,7 @@ Browser ──HTTP──> FastAPI (app/main.py)
 | `ingest.py` | URL → video id; YouTube metadata (oEmbed + watch-page JSON: description, length, date, keywords, category); transcripts via `youtube-transcript-api` (raises `YouTubeBlocked`); page fetch, YouTube-link discovery, article text |
 | `llm.py` | OpenAI-compatible chat calls with token caps, thinking disabled, cut-off retry, JSON repair; prompts for summarizing and classifying; topic-tree formatting; name cleaning |
 | `wiki.py` | Topic page build (per-topic lock + rebuild-again flag) and rendering; citation and `[[link]]` rewriting; search indexing; Ask (query expansion → FTS5 → answer); Obsidian export |
+| `learn.py` | Watch status; SM-2 scheduling; flashcard generation and review; learning paths (validated ordering, staleness, positions); the To-watch queue; weekly digest and its hourly scheduler thread |
 | `db.py` | Schema, migrations, all queries |
 
 ## Flow: saving a YouTube link
@@ -55,6 +56,18 @@ question ──> keywords from the question + model query expansion (≤300 toke
 | Topic page | summaries of ≤60 items + topic list | 6,000 | 5–12 s |
 | Query expansion | question | 300 | ~1 s |
 | Answer | ≤14 excerpts | 2,500 | ~5 s |
+| Flashcards | brief + key points + outline | 2,500 | ~3 s |
+| Learning path | briefs + key points of the topic's items | 3,000 | ~3 s |
+| Weekly digest | the week's items + queue picks + stats | 1,500 | ~3 s |
+
+## Flow: learning loop (v1.1)
+
+```
+save ──> To watch queue (grouped by topic, learning-path order)
+mark Watched (first time) ──> background: flashcards from the summary
+Review ──> one due card ──> rating ──> SM-2 reschedule + review log
+hourly scheduler ──> last digest ≥ 7 days old? ──> write digest (unread flag in nav/library)
+```
 
 All calls: `temperature 0.2`, `reasoning: {enabled: false}` on OpenRouter, JSON mode except for
 topic pages and answers (markdown).

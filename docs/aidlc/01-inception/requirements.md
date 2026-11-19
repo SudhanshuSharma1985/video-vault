@@ -36,6 +36,14 @@ IDs are referenced from the user stories, the test plan and the design decisions
 - **FR-5.3** "Ask my library": answer questions only from the user's transcripts, summaries, notes and topic pages, citing excerpts (with timestamps), and say so when the library doesn't contain the answer. Keep question history.
 - **FR-5.4** Export everything as a zip of linked markdown notes for Obsidian (topic pages, sources, transcripts, Q&A, home note).
 
+### Learning (FR-6), added in v1.1
+- **FR-6.1** Each item has a watch status (To watch, the default / Watching / Watched); the library can be filtered by it.
+- **FR-6.2** A "To watch" queue: Watching first, then grouped by topic; where a learning path exists its items stay together in path order, with step and level shown.
+- **FR-6.3** Flashcards (3–8 per item) are generated from an item's summary when it is first marked Watched, or on request. They test understanding, not trivia, and link to the moment in the video.
+- **FR-6.4** Spaced-repetition review (SM-2): one due card at a time, answer revealed on request, rated Again / Hard / Good / Easy, each button showing when the card returns. The number of due cards appears in the navigation.
+- **FR-6.5** Learning paths: for any topic with ≥ 2 items, the AI orders all of them from basics to advanced (level, why here, what you'll learn) and names what's missing. The path shows watched progress and flags when the topic's items have changed.
+- **FR-6.6** Weekly digest: written automatically every 7 days while the app runs (and on request): the week's numbers, highlights, focus, new topics, 3–5 "watch next" picks from the queue, and review status. Unread digests are flagged in the navigation and the library; past digests are kept.
+
 ## Quality (non-functional)
 
 | ID | Requirement | How it's met |

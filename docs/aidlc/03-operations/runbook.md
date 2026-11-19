@@ -31,6 +31,18 @@ Open http://localhost:8000 and register at `/register`.
 On startup the app: creates or upgrades the database (migrations are automatic and additive), marks
 interrupted work as failed, and indexes any summarized items that aren't searchable yet.
 
+While running, a background thread checks hourly and writes a weekly digest for anyone whose last one
+is 7+ days old.
+
+## Run the tests
+
+```bash
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q
+```
+
+Tests use a throwaway database and a fake model; they never touch `vault.db`, the real API key or YouTube.
+
 ## Upgrade
 
 1. Stop the server.

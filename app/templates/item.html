@@ -19,6 +19,9 @@
         {% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% endif %}
       </p>
       <p><a href="{{ item.url }}" target="_blank" rel="noopener">Open original ↗</a></p>
+      {% set it = item %}{% set back = '/items/' ~ item.id %}{% include "_watch.html" %}
+      {% if path_pos %}<p class="small"><span class="level {{ path_pos.level }}">Step {{ path_pos.position }} · {{ path_pos.level }}</span>
+        of the <a href="/topics/{{ path_pos.cat_id }}/path">learning path</a></p>{% endif %}
 
       <form method="post" action="/items/{{ item.id }}/category" class="inline">
         <label>Category
@@ -90,6 +93,36 @@
       <div class="mention"><span class="kind">{{ m.kind or 'other' }}</span> <strong>{{ m.name }}</strong>{% if m.note %}<span class="muted"> — {{ m.note }}</span>{% endif %}</div>
       {% endfor %}
     </div>
+  </section>
+  {% endif %}
+
+  {% if item.status == 'done' %}
+  <section id="cards" {% if item.cards_status == 'generating' %}data-poll-cards="{{ item.id }}"{% endif %}>
+    <div class="qhead">
+      <h2>Flashcards {% if cards %}<span class="muted small">{{ cards | length }}</span>{% endif %}</h2>
+      <form method="post" action="/items/{{ item.id }}/cards" {% if cards %}onsubmit="return confirm('Replace these cards (and their review history) with new ones?')"{% endif %}>
+        <button class="secondary" {{ 'disabled' if item.cards_status == 'generating' }}>{{ 'Remake flashcards' if cards else 'Make flashcards' }}</button>
+      </form>
+    </div>
+    {% if item.cards_status == 'generating' %}
+      <p class="working"><span class="spinner"></span> Writing flashcards from the key points…</p>
+    {% elif item.cards_status == 'failed' and not cards %}
+      <p class="alert">Couldn't make flashcards: {{ item.cards_error }}</p>
+    {% endif %}
+    {% if cards %}
+      <div class="cardlist">
+        {% for c in cards %}
+        <details class="minicard">
+          <summary>{{ c.question }}</summary>
+          <p>{{ c.answer }}</p>
+          <p class="muted small">{% if c.reps %}Reviewed {{ c.reps }}× · next {{ c.due[:10] }}{% else %}Not reviewed yet{% endif %}
+            {% if c.start_seconds is not none and item.source == 'youtube' %} · <a href="https://www.youtube.com/watch?v={{ item.video_id }}&t={{ c.start_seconds }}s" target="_blank" rel="noopener">▶ {{ c.start_seconds | duration or '0:00' }}</a>{% endif %}</p>
+        </details>
+        {% endfor %}
+      </div>
+    {% elif item.cards_status != 'generating' %}
+      <p class="muted small">Cards are made automatically when you mark this as ✓ Watched.</p>
+    {% endif %}
   </section>
   {% endif %}
 

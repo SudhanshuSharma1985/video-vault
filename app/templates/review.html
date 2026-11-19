@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Review · Video Vault{% endblock %}
+{% block body %}
+<main class="detail narrow">
+  <h1>Review</h1>
+  <p class="muted">{{ counts.due }} card{{ 's' if counts.due != 1 }} due · {{ counts.total }} in total · {{ counts.reviewed_24h }} reviewed in the last 24 hours</p>
+
+  {% if card %}
+  <article class="flashcard">
+    <p class="muted small">From <a href="/items/{{ card.item_id }}">{{ card.item_title }}</a></p>
+    <p class="cardq">{{ card.question }}</p>
+    <details class="reveal">
+      <summary><span class="btn">Show answer</span></summary>
+      <p class="carda">{{ card.answer }}</p>
+      {% if card.start_seconds is not none and card.source == 'youtube' %}
+        <p class="small"><a href="https://www.youtube.com/watch?v={{ card.video_id }}&t={{ card.start_seconds }}s" target="_blank" rel="noopener">▶ Watch this part ({{ card.start_seconds | duration or '0:00' }})</a></p>
+      {% endif %}
+      <form method="post" action="/review/{{ card.id }}" class="rate">
+        {% for r, label in ratings.items() %}
+          <button name="rating" value="{{ r }}" class="r{{ r }}">{{ label }}<span>{{ previews[r] }}</span></button>
+        {% endfor %}
+      </form>
+      <p class="muted small">How well did you remember it? The better you knew it, the longer until you see it again.</p>
+    </details>
+    <form method="post" action="/cards/{{ card.id }}/delete" class="cardtools" onsubmit="return confirm('Delete this card?')">
+      <input type="hidden" name="back" value="/review"><button class="link">Delete card</button>
+    </form>
+  </article>
+  {% elif counts.total %}
+    <div class="empty">
+      <p>All caught up. ✅</p>
+      {% if counts.next_due %}<p class="muted">Next card is due {{ counts.next_due[:16] }} UTC.</p>{% endif %}
+    </div>
+  {% else %}
+    <div class="empty">
+      <p>No flashcards yet.</p>
+      <p class="muted">Mark a video as <strong>✓ Watched</strong> and cards are made from its key points automatically. You can also press <strong>Make flashcards</strong> on any video's page.</p>
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

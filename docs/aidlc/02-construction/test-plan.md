@@ -1,7 +1,20 @@
 # Test plan
 
-**Status: there is no automated test suite yet.** Each check below was verified once during development
-with a script or in the browser (column "v1"). Turning these into `pytest` tests is backlog item 1.
+**Status (v1.1): 39 automated tests** in `tests/`, run in ~5 s, all passing:
+
+```bash
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q
+```
+
+| File | Covers |
+|---|---|
+| `tests/test_learn.py` | U6: SM-2 intervals, card cleaning/generation/review/isolation, path ordering and staleness, queue grouping, digest rules and rendering |
+| `tests/test_core.py` | Regression for T-1.1, T-1.2, T-2.9, T-3.3, T-5.1, T-5.2, T-5.3, T-5.7 |
+| `tests/test_pages.py` | Web flows: every page renders; Watched → cards → review; watch filter; path page order; digest unread flag; cross-user isolation; open-redirect guard |
+
+Checks marked 🤖 below have an automated test. The rest were verified once by hand or script during
+development (column "v1"), and should be automated next.
 Model calls should be tested with a fake HTTP response (as was done in v1) so tests are free and
 deterministic. YouTube should be tested with recorded responses, never live, because live calls can
 get the network blocked (see learnings).
@@ -12,8 +25,8 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 
 | ID | Check | Req | v1 |
 |---|---|---|---|
-| T-1.1 | All YouTube URL forms → the same 11-character id; non-YouTube → none | FR-1.1 | ✅ |
-| T-1.2 | Page with embedded/linked videos → ids found, deduplicated | FR-1.2 | ✅ |
+| T-1.1 | All YouTube URL forms → the same 11-character id; non-YouTube → none | FR-1.1 | ✅ 🤖 |
+| T-1.2 | Page with embedded/linked videos → ids found, deduplicated | FR-1.2 | ✅ 🤖 |
 | T-1.3 | Page without videos → saved as article with title and text | FR-1.2 | ✅ |
 | T-1.4 | Duplicate URL → existing item opened, no new row | FR-1.4 | ⚠️ |
 | T-1.5 | Transcript blocked (`IpBlocked`) → item failed with "retry in a few hours"; title/thumbnail still saved | NFR-LIM-1 | ✅ |
@@ -31,7 +44,7 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 | T-2.6 | Re-summarize reuses the saved transcript and never calls YouTube | NFR-REL-1 | ✅ |
 | T-2.7 | Empty metadata from a blocked fetch never overwrites stored values | NFR-REL-1 | ✅ |
 | T-2.8 | `finish_reason=length` → one retry with 2× tokens | NFR-REL-3 | ⬜ |
-| T-2.9 | Slightly broken JSON is repaired; empty reply → clear error | NFR-REL-3 | ✅ |
+| T-2.9 | Slightly broken JSON is repaired; empty reply → clear error | NFR-REL-3 | ✅ 🤖 |
 | T-2.10 | Every request carries `max_tokens` and `reasoning.enabled=false` | NFR-COST-2 | ✅ |
 | T-2.11 | Restart during processing → item `failed`, retryable | NFR-REL-4 | ⬜ |
 
@@ -41,7 +54,7 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 |---|---|---|---|
 | T-3.1 | Register: invalid email, short password, mismatch, duplicate (any case) → messages | FR-3.1 | ✅ |
 | T-3.2 | Login right/wrong; logout; protected pages redirect to login | FR-3.1 | ✅ |
-| T-3.3 | User B can't open user A's item, topic page or question (404) | NFR-SEC-5 | ✅ (items) / ⬜ (topics, questions) |
+| T-3.3 | User B can't open user A's item, topic page or question (404) | NFR-SEC-5 | ✅ (items) / ⬜ (topics, questions) 🤖 |
 | T-3.4 | 10 wrong passwords in 5 min → paused | NFR-SEC-2 | ⬜ |
 | T-3.5 | Password stored as scrypt hash | NFR-SEC-1 | ✅ |
 | T-3.6 | Stale session after DB reset → login page, no redirect loop | | ✅ |
@@ -59,17 +72,30 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 
 | ID | Check | Req | v1 |
 |---|---|---|---|
-| T-5.1 | Citation rendering: `[S1 14:20]` → link to the video at 860 s; `[S1, S2 3:05]` → two links; `[S9]` (no such source) dropped | FR-5.1 | ✅ |
-| T-5.2 | `[[Existing Topic]]` → link; unknown → plain bold text | FR-5.1 | ✅ |
-| T-5.3 | Model HTML (`<script>`) is shown as text | NFR-SEC-3 | ✅ |
+| T-5.1 | Citation rendering: `[S1 14:20]` → link to the video at 860 s; `[S1, S2 3:05]` → two links; `[S9]` (no such source) dropped | FR-5.1 | ✅ 🤖 |
+| T-5.2 | `[[Existing Topic]]` → link; unknown → plain bold text | FR-5.1 | ✅ 🤖 |
+| T-5.3 | Model HTML (`<script>`) is shown as text | NFR-SEC-3 | ✅ 🤖 |
 | T-5.4 | Item done → its topic page rebuilds; parent marked stale | FR-5.2 | ⚠️ |
 | T-5.5 | Two rebuilds of one topic at once → no overlap, one extra rebuild | FR-5.2 | ⬜ |
 | T-5.6 | Backfill indexes every done item once (second run indexes 0) | FR-5.3 | ✅ |
-| T-5.7 | FTS query built from odd input (quotes, parentheses, OR/AND) doesn't crash | FR-5.3 | ✅ |
+| T-5.7 | FTS query built from odd input (quotes, parentheses, OR/AND) doesn't crash | FR-5.3 | ✅ 🤖 |
 | T-5.8 | Off-topic question → "library does not contain the answer" | FR-5.3 | ✅ (live model) |
 | T-5.9 | ≤3 excerpts per source, ≤14 total | FR-5.3 | ✅ |
 | T-5.10 | Export: every `[[link]]` in every note resolves to a note in the zip | FR-5.4 | ⬜ |
 | T-5.11 | Export filenames are valid on Windows and unique | FR-5.4 | ⚠️ |
+
+## U6 Learning (v1.1), all automated 🤖
+
+| ID | Check | Req |
+|---|---|---|
+| T-6.1 | SM-2: Good 1 → 3 → 7.5 days; Again → 10 min, ease −0.2, lapse counted; ease floor 1.3; Easy > Good; Hard moves forward; 10-year cap | FR-6.4 |
+| T-6.2 | Cards: duplicates/empty/out-of-range timestamps dropped; generated once (no duplicate run); failure recorded | FR-6.3 |
+| T-6.3 | First Watched → cards created in the background; review moves to the next card and updates counts | FR-6.3, FR-6.4 |
+| T-6.4 | Another user can't watch, review or delete my items/cards | NFR-SEC-5 |
+| T-6.5 | Path: each item exactly once; levels validated; < 2 items → no model call; adding an item → outdated | FR-6.5 |
+| T-6.6 | Queue: watched excluded; Watching first; path order; a parent topic's path not split across sub-topics | FR-6.2 |
+| T-6.7 | Digest: due only with items and 7+ days since last; counts saved/watched; [S#] → title links; unread flag until opened | FR-6.6 |
+| T-6.8 | Watch status rejects unknown values and off-site `back` redirects | NFR-SEC |
 
 ## Manual / exploratory (before each release)
 

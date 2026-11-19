@@ -1,0 +1,11 @@
+<div class="qrow">
+  <a href="/items/{{ it.id }}" class="qthumb">{% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" loading="lazy">{% endif %}
+    {% if it.duration_seconds %}<span class="dur">{{ it.duration_seconds | duration }}</span>{% endif %}</a>
+  <div class="qmeta">
+    {% if it.path %}<span class="level {{ it.path.level }}">Step {{ it.path.position }} · {{ it.path.level }}</span>{% endif %}
+    <a href="/items/{{ it.id }}" class="qtitle">{{ it.title or it.url }}</a>
+    <p class="muted small">{{ it.channel }}</p>
+    {% if it.brief %}<p class="brief">{{ it.brief }}</p>{% endif %}
+  </div>
+  {% include "_watch.html" %}
+</div>

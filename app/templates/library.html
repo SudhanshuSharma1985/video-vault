@@ -37,14 +37,22 @@
     {% if flash %}<p class="flash">{{ flash }}</p>{% endif %}
     {% if not llm_ready %}<p class="alert">Summaries are off: add <code>OPENROUTER_API_KEY</code> to <code>.env</code> and restart. Titles and transcripts are still saved.</p>{% endif %}
 
+    {% if new_digest %}<p class="flash">📬 Your weekly digest is ready. <a href="/digest">Read it</a></p>{% endif %}
+
     <div class="toolbar">
       <h2>{{ active.path if active else ('Unsorted' if active_key == 'uncategorized' else 'All items') }}
         {% if active and items %}<a class="btn secondary small" href="/topics/{{ active.id }}">📖 Topic page</a>{% endif %}</h2>
       <form method="get" action="/" class="search">
         {% if active_key %}<input type="hidden" name="cat" value="{{ active_key }}">{% endif %}
+        {% if watch %}<input type="hidden" name="watch" value="{{ watch }}">{% endif %}
         <input name="q" value="{{ q }}" placeholder="Search titles, points, tools, notes…">
       </form>
     </div>
+    <nav class="chips" aria-label="Filter by watch status">
+      {% for key, label in [('', 'All'), ('to_watch', 'To watch'), ('watching', 'Watching'), ('watched', 'Watched')] %}
+        <a href="/?{{ ('cat=' ~ active_key ~ '&') if active_key }}{{ ('q=' ~ (q | urlencode) ~ '&') if q }}watch={{ key }}" class="{{ 'on' if watch == key }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
 
     {% if not items %}
       <div class="empty">
@@ -58,6 +66,7 @@
         <div class="thumb">
           {% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" loading="lazy">{% else %}<div class="ph">{{ (it.title or it.url)[:1] }}</div>{% endif %}
           {% if it.duration_seconds %}<span class="dur">{{ it.duration_seconds | duration }}</span>{% endif %}
+          {% if it.watch_status == 'watched' %}<span class="seen">✓ Watched</span>{% elif it.watch_status == 'watching' %}<span class="seen watching">▶ Watching</span>{% endif %}
         </div>
         <div class="meta">
           <div class="row">

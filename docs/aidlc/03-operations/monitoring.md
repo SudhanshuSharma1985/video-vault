@@ -15,6 +15,9 @@ all of it is backlog item 2.
 | Topic page failed | Badge "failed" (hover for the error) | Topics page | Rewrite page |
 | Topic pages outdated | Badge "outdated" | Topics page | Write missing & outdated pages |
 | Server restarted mid-work | "Interrupted by a server restart" | Item / topic page | Retry / rewrite |
+| Flashcards couldn't be made | "Couldn't make flashcards: …" | Item page, Flashcards section | Make flashcards again |
+| Learning path failed / outdated | Error or "sources changed since this path was made" | Topic › Learning path | Rebuild path |
+| No weekly digest | Digest page shows an old date | Digest page | Server wasn't running; it writes one on next start, or press Write one now |
 | Password guessing | Repeated "Wrong email or password" from one IP; 10 → pause | Log (`POST /login` 303 bursts) | Close registration, use long passwords |
 
 ## Useful queries

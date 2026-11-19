@@ -65,6 +65,29 @@ As a learner, I want to ask a question and get an answer from my own sources.
 - AC3: Answers come from several sources when several are relevant (at most 3 excerpts per source).
 - AC4: Past questions are kept and can be deleted.
 
+## Learning (v1.1)
+
+**US-12 Know what's left to watch** [FR-6.1, FR-6.2]
+As a learner, I want to mark videos as watched and see a queue of the rest, grouped by topic.
+- AC1: New items start as To watch; one click changes the status from the item page, the queue or a path.
+- AC2: The queue shows Watching first, then topics; a learning path's items stay together in step order.
+
+**US-13 Remember what I watched** [FR-6.3, FR-6.4]
+As a learner, I want flashcards from the videos I've watched, reviewed at growing intervals.
+- AC1: Marking a video Watched for the first time creates its cards (no duplicates on later clicks).
+- AC2: Review shows one due card; ratings reschedule it (Again 10 min, Good 1 → 3 → ×ease days); due count shown in the nav.
+- AC3: Users can't review or delete each other's cards.
+
+**US-14 Watch in the right order** [FR-6.5]
+As a learner, I want the videos in a topic ordered from basics to advanced, with reasons.
+- AC1: Every item appears exactly once, even if the model skips or repeats one.
+- AC2: The page shows progress and says when new items have been added since the path was made.
+
+**US-15 Weekly reflection** [FR-6.6]
+As a learner, I want a weekly summary of what I saved and watched and what to watch next.
+- AC1: Written automatically once every 7 days; flagged until opened.
+- AC2: Picks come only from my queue and link to the items.
+
 **US-11 Take it with me** [FR-5.4]
 As a learner, I want to export my knowledge base to Obsidian so that I own it as plain files.
 - AC1: The zip contains linked notes for topic pages, sources, transcripts, Q&A and a home note.

@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 BASE = Path(__file__).resolve().parent
 load_dotenv(BASE.parent / ".env")
 
-from . import db, ingest, llm, wiki  # noqa: E402  (needs env loaded first)
+from . import db, ingest, learn, llm, wiki  # noqa: E402  (needs env loaded first)
 
 log = logging.getLogger("vault")
 logging.basicConfig(level=logging.INFO)
@@ -76,9 +77,24 @@ def _startup():
         c.execute("UPDATE topic_pages SET status='failed', error='Interrupted by a server restart' "
                   "WHERE status='building'")
     # Make everything saved before "Ask my library" existed searchable (local, no model calls).
+        c.execute("UPDATE items SET cards_status='failed', cards_error='Interrupted by a server restart' "
+                  "WHERE cards_status='generating'")
+        c.execute("UPDATE learning_paths SET status='failed', error='Interrupted by a server restart' "
+                  "WHERE status='building'")
     n = wiki.backfill_index()
     if n:
         log.info("indexed %d saved items for search", n)
+    # Weekly digest: checks hourly while the server runs.
+    threading.Thread(target=learn.run_digest_scheduler, args=(_stop_scheduler,), daemon=True,
+                     name="digest-scheduler").start()
+
+
+_stop_scheduler = threading.Event()
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    _stop_scheduler.set()
 
 
 # ---------------- helpers ----------------
@@ -108,6 +124,11 @@ def render(request: Request, template: str, /, **ctx):
     uid = request.session.get("uid")
     if uid and "tree" not in ctx:
         ctx["tree"] = db.category_tree(uid)
+    if uid and ctx.get("user"):
+        # Navigation badges: flashcards due, and a new digest not yet opened.
+        ctx.setdefault("cards_due", learn.card_counts(uid)["due"])
+        last = learn.latest_digest(uid)
+        ctx.setdefault("new_digest", last if last and not last["seen"] else None)
     return templates.TemplateResponse(request, template, {"user": ctx.pop("user", None), **ctx})
 
 
@@ -186,7 +207,7 @@ def logout(request: Request):
 # ---------------- library ----------------
 
 @app.get("/", response_class=HTMLResponse)
-def library(request: Request, cat: str | None = None, q: str | None = None):
+def library(request: Request, cat: str | None = None, q: str | None = None, watch: str | None = None):
     user = current_user(request)
     tree = db.category_tree(user["id"])
     active = None
@@ -197,9 +218,9 @@ def library(request: Request, cat: str | None = None, q: str | None = None):
     # Which top-level topic to show expanded in the sidebar.
     open_id = (active["parent_id"] or active["id"]) if active else None
     items = db.list_items(user["id"], category_id=active["id"] if active else None,
-                          q=(q or "").strip() or None, uncategorized=(cat == "uncategorized"))
+                          q=(q or "").strip() or None, uncategorized=(cat == "uncategorized"), watch=watch)
     return render(request, "library.html", user=user, tree=tree, items=items, open_id=open_id,
-                  active=active, active_key=cat or "", q=q or "",
+                  active=active, active_key=cat or "", q=q or "", watch=watch or "",
                   total=db.total_items(user["id"]), uncategorized=db.count_uncategorized(user["id"]),
                   flash=request.session.pop("flash", None), llm_ready=llm.configured(),
                   bookmarklet_origin=str(request.base_url).rstrip("/"))
@@ -277,7 +298,8 @@ def item_page(request: Request, item_id: int):
     if not item:
         raise HTTPException(404)
     return render(request, "item.html", user=user, item=item,
-                  flash=request.session.pop("flash", None))
+                  flash=request.session.pop("flash", None), cards=learn.cards_for_item(user["id"], item_id),
+                  path_pos=learn.path_positions(user["id"]).get(item_id))
 
 
 @app.get("/api/items/{item_id}/status")
@@ -319,6 +341,149 @@ def set_notes(request: Request, item_id: int, notes: str = Form("")):
     wiki.index_item(user["id"], item_id)  # notes are searchable in "Ask my library"
     flash(request, "Notes saved.")
     return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.post("/items/{item_id}/watch")
+def set_watch(request: Request, item_id: int, background: BackgroundTasks, status: str = Form(...),
+              back: str = Form("")):
+    user = current_user(request)
+    if status not in learn.WATCH_STATES or not db.get_item(user["id"], item_id):
+        raise HTTPException(400)
+    if learn.set_watch(user["id"], item_id, status):
+        # Just watched: make review cards so it sticks (only if it has none yet).
+        item = db.get_item(user["id"], item_id)
+        if item["status"] == "done" and not learn.cards_for_item(user["id"], item_id):
+            db.update_item(item_id, cards_status="generating", cards_error=None)
+            background.add_task(learn.generate_cards, user["id"], item_id)
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else f"/items/{item_id}",
+                            status_code=303)
+
+
+@app.post("/items/{item_id}/cards")
+def make_cards(request: Request, item_id: int, background: BackgroundTasks):
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item or item["status"] != "done":
+        raise HTTPException(400)
+    db.update_item(item_id, cards_status="generating", cards_error=None)
+    background.add_task(learn.generate_cards, user["id"], item_id, True)
+    return RedirectResponse(f"/items/{item_id}#cards", status_code=303)
+
+
+@app.post("/cards/{card_id}/delete")
+def remove_card(request: Request, card_id: int, back: str = Form("/review")):
+    user = current_user(request)
+    learn.delete_card(user["id"], card_id)
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/review",
+                            status_code=303)
+
+
+@app.get("/queue", response_class=HTMLResponse)
+def queue_page(request: Request):
+    user = current_user(request)
+    return render(request, "queue.html", user=user, q=learn.watch_queue(user["id"]))
+
+
+@app.get("/review", response_class=HTMLResponse)
+def review_page(request: Request):
+    user = current_user(request)
+    cards = learn.due_cards(user["id"], 1)
+    card = cards[0] if cards else None
+    return render(request, "review.html", user=user, card=card, counts=learn.card_counts(user["id"]),
+                  previews=learn.rating_previews(card) if card else {}, ratings=learn.RATINGS)
+
+
+@app.post("/review/{card_id}")
+def review_submit(request: Request, card_id: int, rating: int = Form(...)):
+    user = current_user(request)
+    if rating not in learn.RATINGS:
+        raise HTTPException(400)
+    learn.review(user["id"], card_id, rating)
+    return RedirectResponse("/review", status_code=303)
+
+
+@app.get("/topics/{cat_id}/path", response_class=HTMLResponse)
+def path_page(request: Request, cat_id: int):
+    user = current_user(request)
+    cat = db.get_category(user["id"], cat_id)
+    if not cat:
+        raise HTTPException(404)
+    return render(request, "path.html", user=user, cat=cat, path=learn.path_view(user["id"], cat_id),
+                  label=db.category_path(user["id"], cat_id),
+                  n_items=len(db.items_in_topic(user["id"], cat_id)), llm_ready=llm.configured())
+
+
+@app.post("/topics/{cat_id}/path/build")
+def path_build(request: Request, cat_id: int, background: BackgroundTasks):
+    user = current_user(request)
+    if not db.get_category(user["id"], cat_id):
+        raise HTTPException(404)
+    learn._save_path(user["id"], cat_id, status="building", error=None)
+    background.add_task(learn.build_path, user["id"], cat_id)
+    return RedirectResponse(f"/topics/{cat_id}/path", status_code=303)
+
+
+@app.get("/api/topics/{cat_id}/path/status")
+def path_status(request: Request, cat_id: int):
+    user = current_user(request)
+    p = learn.get_path(user["id"], cat_id)
+    return {"status": p["status"] if p else "none"}
+
+
+@app.get("/api/items/{item_id}/cards/status")
+def cards_status(request: Request, item_id: int):
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item:
+        raise HTTPException(404)
+    return {"status": "done" if item["cards_status"] != "generating" else "generating"}
+
+
+@app.get("/digest", response_class=HTMLResponse)
+def digest_latest(request: Request):
+    user = current_user(request)
+    d = learn.latest_digest(user["id"])
+    return _show_digest(request, user, d)
+
+
+@app.get("/digest/{digest_id}", response_class=HTMLResponse)
+def digest_one(request: Request, digest_id: int):
+    user = current_user(request)
+    d = learn.get_digest(user["id"], digest_id)
+    if not d:
+        raise HTTPException(404)
+    return _show_digest(request, user, d)
+
+
+def _show_digest(request: Request, user: dict, d: dict | None):
+    if d and not d["seen"]:
+        learn.mark_digest_seen(user["id"], d["id"])
+        d["seen"] = 1
+    return render(request, "digest.html", user=user, digest=d, new_digest=None,
+                  html=learn.render_digest(user["id"], d) if d else "",
+                  history=learn.list_digests(user["id"]), llm_ready=llm.configured(),
+                  building=request.session.pop("digest_building", False))
+
+
+@app.get("/api/digest/latest")
+def digest_latest_id(request: Request):
+    user = current_user(request)
+    d = learn.latest_digest(user["id"])
+    return {"id": d["id"] if d else 0}
+
+
+@app.post("/digest/new")
+def digest_new(request: Request, background: BackgroundTasks):
+    user = current_user(request)
+    if not llm.configured():
+        raise HTTPException(400)
+
+    def run():
+        with learn._digest_lock:
+            learn.build_digest(user["id"])
+    background.add_task(run)
+    request.session["digest_building"] = True
+    return RedirectResponse("/digest", status_code=303)
 
 
 @app.post("/items/{item_id}/reprocess")

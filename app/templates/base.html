@@ -13,8 +13,11 @@
     {% set here = request.url.path %}
     <nav class="mainnav">
       <a href="/" class="{{ 'on' if here == '/' or here.startswith('/items') }}">Library</a>
+      <a href="/queue" class="{{ 'on' if here.startswith('/queue') }}">To watch</a>
+      <a href="/review" class="{{ 'on' if here.startswith('/review') }}">Review{% if cards_due %} <span class="count">{{ cards_due }}</span>{% endif %}</a>
       <a href="/topics" class="{{ 'on' if here.startswith('/topics') }}">Topics</a>
       <a href="/ask" class="{{ 'on' if here.startswith('/ask') }}">Ask</a>
+      <a href="/digest" class="{{ 'on' if here.startswith('/digest') }}">Digest{% if new_digest %} <span class="dot" title="New digest"></span>{% endif %}</a>
     </nav>
     <form class="addbar" method="post" action="/items">
       <input name="url" type="text" placeholder="Paste a YouTube link or any web page that has videos…" required>
