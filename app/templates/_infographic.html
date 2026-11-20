@@ -1,0 +1,65 @@
+{# The infographic poster. Needs: ig (content), item, palette. Self-contained colours so downloads look the same in light and dark mode. #}
+<div class="ig ig-{{ palette }}" id="ig-{{ item.id }}">
+  <header class="ig-head">
+    <p class="ig-kicker">Video summary{% if item.category %} · {{ item.category }}{% endif %}</p>
+    <h2 class="ig-title">{{ ig.headline }}</h2>
+    {% if ig.big_idea %}<p class="ig-big">{{ ig.big_idea }}</p>{% endif %}
+    <p class="ig-meta">
+      ▶ {{ item.title }}{% if item.channel %} · {{ item.channel }}{% endif %}{% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% endif %}
+    </p>
+  </header>
+
+  {% if ig.stats %}
+  <section class="ig-stats ig-n{{ ig.stats | length }}">
+    {% for s in ig.stats %}
+      <div class="ig-stat"><strong>{{ s.value }}</strong><span>{{ s.label }}</span></div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="ig-block">
+    <h3 class="ig-h">Key ideas</h3>
+    <div class="ig-ideas">
+      {% for s in ig.sections %}
+      <div class="ig-idea">
+        <span class="ig-icon" aria-hidden="true">{{ s.icon }}</span>
+        <div><strong>{{ s.title }}</strong><p>{{ s.text }}</p></div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if ig.flow %}
+  <section class="ig-block">
+    <h3 class="ig-h">{{ ig.flow.title }}</h3>
+    <ol class="ig-flow ig-n{{ ig.flow.steps | length }}">
+      {% for s in ig.flow.steps %}
+      <li><span class="ig-num">{{ loop.index }}</span><strong>{{ s.label }}</strong>{% if s.detail %}<p>{{ s.detail }}</p>{% endif %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if ig.compare %}
+  <section class="ig-block">
+    <h3 class="ig-h">{{ ig.compare.title }}</h3>
+    <div class="ig-compare">
+      <div class="ig-side"><strong>{{ ig.compare.left.label }}</strong><ul>{% for p in ig.compare.left.points %}<li>{{ p }}</li>{% endfor %}</ul></div>
+      <span class="ig-vs">vs</span>
+      <div class="ig-side alt"><strong>{{ ig.compare.right.label }}</strong><ul>{% for p in ig.compare.right.points %}<li>{{ p }}</li>{% endfor %}</ul></div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if ig.takeaways %}
+  <section class="ig-block ig-take">
+    <h3 class="ig-h">Takeaways</h3>
+    <ul>{% for t in ig.takeaways %}<li>{{ t }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  <footer class="ig-foot">
+    <span>▶ Video Vault</span>
+    <span>{{ item.url | replace('https://www.', '') | replace('https://', '') }}</span>
+  </footer>
+</div>

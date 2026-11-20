@@ -43,6 +43,17 @@ class FakeModel:
             return json.dumps({"intro": "From basics to advanced.", "gaps": "",
                                "steps": [{"source": 2, "level": "beginner", "why": "start", "learn": "a"},
                                          {"source": 1, "level": "advanced", "why": "then", "learn": "b"}]})
+        if "infographics" in system:
+            return json.dumps({
+                "headline": "Production LLM systems need more than an API call",
+                "big_idea": "Wrap the model with gateways, caches and guardrails.",
+                "stats": [{"value": "50,000", "label": "requests per day"}, {"value": "7 days", "label": "made up number"}],
+                "sections": [{"icon": "🛡️", "title": "Guardrails", "text": "Block prompt injection."},
+                             {"icon": "⚡", "title": "Semantic cache", "text": "Skip repeated calls."},
+                             {"icon": "🔁", "title": "Fallbacks", "text": "Switch provider on outages."}],
+                "flow": {"title": "Request path", "steps": [{"label": "Gateway"}, {"label": "Cache"}, {"label": "LLM"}]},
+                "compare": None,
+                "takeaways": ["Cap tokens", "Cache FAQs", "Monitor P95"]})
         if "weekly digest" in system:
             return "# Your week in Video Vault\n\nYou saved [S1].\n\n## What to watch next\n- [S1, S2]"
         if "file videos" in system:
@@ -74,7 +85,8 @@ def make_item(uid, title="A talk", category=None, watch="to_watch", duration=600
     vid = (title.replace(" ", "") + "xxxxxxxxxxx")[:11]
     iid = db.create_item(uid, f"https://www.youtube.com/watch?v={vid}", "youtube", vid)
     fields = dict(title=title, channel="Chan", status="done", brief=f"About {title}", duration_seconds=duration,
-                  key_points=key_points or ["point one", "point two"], sections=[], watch_status=watch, **extra)
+                  key_points=key_points or ["point one", "point two"], sections=[], watch_status=watch)
+    fields.update(extra)  # callers may override any field, e.g. sections or mentions
     if category:
         fields["category_id"] = db.ensure_category(uid, category)
     db.update_item(iid, **fields)

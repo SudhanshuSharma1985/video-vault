@@ -26,7 +26,7 @@ unit of work, and record design decisions before code is written.
 | | [monitoring.md](03-operations/monitoring.md) | What can go wrong in production and how to spot it |
 | | [learnings.md](03-operations/learnings.md) | Incidents and rework from v1, and the requirement each one should have been |
 
-## Status (v1.1)
+## Status (v1.2)
 
-- Units U1–U5 (v1) and **U6 Learning** (watch status, flashcards, learning paths, weekly digest) are built and in use.
-- **39 automated tests** (`pytest`), all passing. Some older checks are still only hand-verified; see the test plan.
+- Units U1–U5 (v1), **U6 Learning** (v1.1) and **U7 Infographics** (v1.2) are built and in use.
+- **54 automated tests** (`pytest`), all passing. Some older checks are still only hand-verified; see the test plan.

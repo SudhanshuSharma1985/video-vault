@@ -54,6 +54,29 @@
     <p class="alert">{{ item.error }}</p>
   {% endif %}
 
+  {% if item.status == 'done' %}
+  <section id="infographic" {% if item.infographic_status == 'generating' %}data-poll-infographic="{{ item.id }}"{% endif %}>
+    <div class="qhead">
+      <h2>Infographic</h2>
+      <span class="actions">
+        {% if ig %}
+          <a class="btn secondary small" href="/items/{{ item.id }}/infographic">Full size</a>
+          <button type="button" class="secondary small" data-ig-download="ig-{{ item.id }}" data-ig-name="{{ item.title }}">⬇ PNG</button>
+        {% endif %}
+        <form method="post" action="/items/{{ item.id }}/infographic">
+          <button class="{{ 'secondary small' if ig else 'small' }}" {{ 'disabled' if item.infographic_status == 'generating' }}>{{ 'Remake' if ig else 'Make infographic' }}</button>
+        </form>
+      </span>
+    </div>
+    {% if item.infographic_status == 'generating' %}
+      <p class="working"><span class="spinner"></span> Designing the infographic… (a few seconds)</p>
+    {% elif item.infographic_status == 'failed' %}
+      <p class="alert">Couldn't make the infographic: {{ item.infographic_error }}</p>
+    {% endif %}
+    {% if ig %}{% include "_infographic.html" %}{% endif %}
+  </section>
+  {% endif %}
+
   {% if item.brief %}
   <section>
     <h2>Brief</h2>

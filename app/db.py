@@ -114,6 +114,11 @@ def init_db():
         if "cards_status" not in cols("items"):
             c.execute("ALTER TABLE items ADD COLUMN cards_status TEXT NOT NULL DEFAULT 'none'")
             c.execute("ALTER TABLE items ADD COLUMN cards_error TEXT")
+        if "infographic" not in cols("items"):
+            # AI-extracted infographic content (JSON); drawn by the app's template.
+            c.execute("ALTER TABLE items ADD COLUMN infographic TEXT")
+            c.execute("ALTER TABLE items ADD COLUMN infographic_status TEXT NOT NULL DEFAULT 'none'")
+            c.execute("ALTER TABLE items ADD COLUMN infographic_error TEXT")
         if "created_at" not in cols("categories"):
             c.execute("ALTER TABLE categories ADD COLUMN created_at TEXT")  # NULL = existed before tracking
         c.executescript(LEARN_SCHEMA)

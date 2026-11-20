@@ -65,6 +65,14 @@ As a learner, I want to ask a question and get an answer from my own sources.
 - AC3: Answers come from several sources when several are relevant (at most 3 excerpts per source).
 - AC4: Past questions are kept and can be deleted.
 
+## Infographics (v1.2)
+
+**US-16 See a video at a glance** [FR-7.1 – FR-7.3]
+As a learner, I want a one-page infographic of every video I save, so I can grasp or share it in seconds.
+- AC1: It appears on the video page automatically once the summary is ready.
+- AC2: No number appears that isn't in the summary; nothing from sponsor segments appears.
+- AC3: I can download it as a PNG or print it; it's readable on a phone.
+
 ## Learning (v1.1)
 
 **US-12 Know what's left to watch** [FR-6.1, FR-6.2]

@@ -46,7 +46,7 @@ def _ensure_session_secret() -> str:
     logging.getLogger("vault").warning("No SESSION_SECRET set; generated one and saved it to .env.local")
     return value
 
-from . import db, ingest, learn, llm, wiki  # noqa: E402  (needs env loaded first)
+from . import db, infographic, ingest, learn, llm, wiki  # noqa: E402  (needs env loaded first)
 
 log = logging.getLogger("vault")
 logging.basicConfig(level=logging.INFO)
@@ -105,6 +105,8 @@ def _startup():
                   "WHERE cards_status='generating'")
         c.execute("UPDATE learning_paths SET status='failed', error='Interrupted by a server restart' "
                   "WHERE status='building'")
+        c.execute("UPDATE items SET infographic_status='failed', infographic_error='Interrupted by a server restart' "
+                  "WHERE infographic_status='generating'")
     n = wiki.backfill_index()
     if n:
         log.info("indexed %d saved items for search", n)
@@ -323,6 +325,7 @@ def item_page(request: Request, item_id: int):
         raise HTTPException(404)
     return render(request, "item.html", user=user, item=item,
                   flash=request.session.pop("flash", None), cards=learn.cards_for_item(user["id"], item_id),
+                  ig=infographic.load(item), palette=infographic.palette_for(item.get("category")),
                   path_pos=learn.path_positions(user["id"]).get(item_id))
 
 
@@ -381,6 +384,40 @@ def set_watch(request: Request, item_id: int, background: BackgroundTasks, statu
             background.add_task(learn.generate_cards, user["id"], item_id)
     return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else f"/items/{item_id}",
                             status_code=303)
+
+
+@app.post("/items/{item_id}/infographic")
+def make_infographic(request: Request, item_id: int, background: BackgroundTasks):
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item or item["status"] != "done":
+        raise HTTPException(400)
+    db.update_item(item_id, infographic_status="generating", infographic_error=None)
+    background.add_task(infographic.generate, user["id"], item_id)
+    return RedirectResponse(f"/items/{item_id}#infographic", status_code=303)
+
+
+@app.get("/items/{item_id}/infographic", response_class=HTMLResponse)
+def infographic_page(request: Request, item_id: int):
+    """The infographic on its own, full size, for downloading, printing or sharing."""
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item:
+        raise HTTPException(404)
+    ig = infographic.load(item)
+    if not ig:
+        return RedirectResponse(f"/items/{item_id}#infographic", status_code=303)
+    return render(request, "infographic.html", user=user, item=item, ig=ig,
+                  palette=infographic.palette_for(item.get("category")))
+
+
+@app.get("/api/items/{item_id}/infographic/status")
+def infographic_status(request: Request, item_id: int):
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item:
+        raise HTTPException(404)
+    return {"status": "generating" if item["infographic_status"] == "generating" else "done"}
 
 
 @app.post("/items/{item_id}/cards")
@@ -761,8 +798,14 @@ def process_item(item_id: int):
 
 
 def after_item_done(item: dict, category_id: int | None) -> None:
-    """Keep the knowledge base in step: search index + the topic page this item now belongs to."""
+    """Infographic for the item, then keep the knowledge base in step (search index + topic page)."""
     uid = item["user_id"]
+    try:
+        # Only when it has none: re-summarizing doesn't silently replace an infographic you've seen.
+        if not db.get_item(uid, item["id"]).get("infographic"):
+            infographic.generate(uid, item["id"])
+    except Exception:  # noqa: BLE001 - never let the infographic block the rest
+        log.exception("infographic after item %s failed", item["id"])
     try:
         wiki.index_item(uid, item["id"])
         old = item.get("category_id")  # as it was when processing started (may be the quick guess)

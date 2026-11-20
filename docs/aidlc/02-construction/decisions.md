@@ -101,6 +101,11 @@ Each decision: context → decision → consequences. "Superseded" marks decisio
 - **Decision:** `.env` holds only non-secret settings and is committed. `OPENROUTER_API_KEY` and `SESSION_SECRET` move to `.env.local` (git-ignored, loaded first so it wins). If no session secret is set, a random one is generated into `.env.local`; there is no fixed fallback. `vault.db` is committed as a snapshot after a WAL checkpoint; `-wal`/`-shm`/`-journal` files stay ignored.
 - **Consequences:** A clone runs with the library included. **The public repo exposes the snapshot's content, including the account's email and password hash (scrypt, salted) and full transcripts**: the owner chose this knowingly over a cleaned copy or a private repo. Every snapshot stays in git history even if later removed. The binary file grows the repo with each commit.
 
+### ADR-022 Infographics: the model extracts content, the app draws it
+- **Context:** Image-generation models garble text; model-written HTML/SVG is inconsistent and unsafe to render.
+- **Decision:** The model returns structured content (headline, stats, ideas, flow, compare, takeaways); a fixed HTML/CSS template draws it, in one of 8 colour schemes chosen by top-level topic. Validation: every number in a stat must appear in the item's summary (digits compared), over-long stat values are dropped rather than cut, flows need 3–6 steps, comparisons two sides with ≥ 2 points. Sponsor segments are removed **before** the model sees the summary (mentions noted as sponsors, promo sections/key points) and anything still naming a sponsor or promo is dropped. PNG export runs in the browser with `html-to-image@1.11.11` (pinned, loaded on first use); the poster uses no external images so export never fails on cross-origin images.
+- **Consequences:** Consistent, legible, safe posters; ~6 s and a fraction of a cent each. The look is fixed by the template, not per video. A sponsor the summary doesn't label could still slip through.
+
 ---
 
 ## Superseded

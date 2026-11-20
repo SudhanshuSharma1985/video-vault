@@ -1,6 +1,6 @@
 # Test plan
 
-**Status (v1.1): 39 automated tests** in `tests/`, run in ~5 s, all passing:
+**Status (v1.2): 54 automated tests** in `tests/`, run in ~5 s, all passing:
 
 ```bash
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -11,6 +11,7 @@
 |---|---|
 | `tests/test_learn.py` | U6: SM-2 intervals, card cleaning/generation/review/isolation, path ordering and staleness, queue grouping, digest rules and rendering |
 | `tests/test_core.py` | Regression for T-1.1, T-1.2, T-2.9, T-3.3, T-5.1, T-5.2, T-5.3, T-5.7 |
+| `tests/test_infographic.py` | U7: number and ad checks, validation, generation, pages |
 | `tests/test_pages.py` | Web flows: every page renders; Watched → cards → review; watch filter; path page order; digest unread flag; cross-user isolation; open-redirect guard |
 
 Checks marked 🤖 below have an automated test. The rest were verified once by hand or script during
@@ -96,6 +97,16 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 | T-6.6 | Queue: watched excluded; Watching first; path order; a parent topic's path not split across sub-topics | FR-6.2 |
 | T-6.7 | Digest: due only with items and 7+ days since last; counts saved/watched; [S#] → title links; unread flag until opened | FR-6.6 |
 | T-6.8 | Watch status rejects unknown values and off-site `back` redirects | NFR-SEC |
+
+## U7 Infographics (v1.2), all automated 🤖
+
+| ID | Check | Req |
+|---|---|---|
+| T-7.1 | Stats keep only numbers present in the summary (50,000 / 99.9% / 200x ok; invented ones dropped); long values dropped, never cut | FR-7.2 |
+| T-7.2 | Needs a headline and ≥ 3 ideas; flow 3–6 steps; comparison needs two sides with ≥ 2 points; text trimmed; non-emoji icons replaced | FR-7.1 |
+| T-7.3 | Sponsor segments removed before the prompt (real Odoo case); promo keywords dropped from stats/ideas/takeaways | FR-7.2 |
+| T-7.4 | Generated automatically after a summary, not replaced on re-summarize; failures recorded | FR-7.1 |
+| T-7.5 | Video page and full-size page render it; Remake works; private to the owner | FR-7.3, NFR-SEC-5 |
 
 ## Manual / exploratory (before each release)
 

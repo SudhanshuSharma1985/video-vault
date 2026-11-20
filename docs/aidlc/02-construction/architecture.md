@@ -21,6 +21,7 @@ Browser ──HTTP──> FastAPI (app/main.py)
 | `llm.py` | OpenAI-compatible chat calls with token caps, thinking disabled, cut-off retry, JSON repair; prompts for summarizing and classifying; topic-tree formatting; name cleaning |
 | `wiki.py` | Topic page build (per-topic lock + rebuild-again flag) and rendering; citation and `[[link]]` rewriting; search indexing; Ask (query expansion → FTS5 → answer); Obsidian export |
 | `learn.py` | Watch status; SM-2 scheduling; flashcard generation and review; learning paths (validated ordering, staleness, positions); the To-watch queue; weekly digest and its hourly scheduler thread |
+| `infographic.py` | Per-item infographic: ad removal, content extraction, number validation, colour scheme |
 | `db.py` | Schema, migrations, all queries |
 
 ## Flow: saving a YouTube link
@@ -59,6 +60,7 @@ question ──> keywords from the question + model query expansion (≤300 toke
 | Flashcards | brief + key points + outline | 2,500 | ~3 s |
 | Learning path | briefs + key points of the topic's items | 3,000 | ~3 s |
 | Weekly digest | the week's items + queue picks + stats | 1,500 | ~3 s |
+| Infographic | summary without sponsor segments | 2,000 | ~6 s |
 
 ## Flow: learning loop (v1.1)
 

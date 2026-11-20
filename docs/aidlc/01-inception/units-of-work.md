@@ -12,6 +12,7 @@ git history.
 | **U4 Library UI** | Sidebar tree, search, item page, notes, delete | US-7, US-8 | U1, U2 | `10b000c`, `4921133` |
 | **U5 Knowledge base** | Topic pages, search index, Ask, Obsidian export | US-9, US-10, US-11 | U2, U4 | `b820028` |
 | **U6 Learning** | Watch status + queue, flashcards + SM-2 review, learning paths, weekly digest, automated test suite | US-12 – US-15 | U2, U4 | v1.1 |
+| **U7 Infographics** | Content extraction, number and ad checks, poster template, PNG/print | US-16 | U2 | v1.2 |
 
 ## Bolts as they should be planned next time
 

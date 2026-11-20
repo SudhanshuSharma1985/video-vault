@@ -16,6 +16,10 @@ A personal website for saving the talks, podcasts and articles you watch or read
 - **Ask.** Ask anything; the answer comes only from your saved transcripts, summaries, notes and topic pages, with every claim cited. If your library doesn't cover it, it says so instead of making things up. Past questions are kept.
 - **Export to Obsidian.** On the Topics page, **⬇ Export to Obsidian** downloads a zip of linked markdown notes (one per topic page, source and transcript, plus a home note and your Q&A). Unzip it into an Obsidian vault and open the graph view.
 
+**Infographics**
+- Every video gets a one-page **infographic** as soon as its summary is ready: headline, big idea, key numbers, key ideas with icons, a step-by-step flow, a comparison and takeaways, in the topic's colour scheme. **⬇ PNG** downloads it (2× resolution); **Full size** opens it alone for printing or saving as PDF.
+- Numbers are checked against the video's summary, so none are invented, and sponsor segments are left out.
+
 **Learning, not just collecting**
 - **To watch.** Every video is To watch, Watching or Watched. The **To watch** page lists what's left, grouped by topic and in learning-path order.
 - **Review.** When you mark a video Watched, flashcards are made from its key points. **Review** shows the ones that are due (spaced repetition: the better you know a card, the longer until it returns). The number in the menu is how many are due.
@@ -87,6 +91,7 @@ app/ingest.py    YouTube metadata and transcripts, web page scraping
 app/llm.py       summarization prompt and OpenRouter call
 app/wiki.py      topic pages, search + "Ask my library", Obsidian export
 app/learn.py     watch status, flashcards (SM-2), learning paths, weekly digest
+app/infographic.py  per-video infographic: extraction, number checks, ad filtering
 tests/          pytest suite (fake model, throwaway database)
 app/db.py        SQLite schema and queries
 app/templates/   HTML pages

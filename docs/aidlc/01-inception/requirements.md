@@ -44,6 +44,11 @@ IDs are referenced from the user stories, the test plan and the design decisions
 - **FR-6.5** Learning paths: for any topic with ≥ 2 items, the AI orders all of them from basics to advanced (level, why here, what you'll learn) and names what's missing. The path shows watched progress and flags when the topic's items have changed.
 - **FR-6.6** Weekly digest: written automatically every 7 days while the app runs (and on request): the week's numbers, highlights, focus, new topics, 3–5 "watch next" picks from the queue, and review status. Unread digests are flagged in the navigation and the library; past digests are kept.
 
+### Infographics (FR-7), added in v1.2
+- **FR-7.1** Each summarized item gets a one-page infographic automatically (headline, big idea, 0–4 key numbers, 3–6 key ideas with icons, optional 3–6 step flow, optional two-sided comparison, 3 takeaways); older items via a button. Re-summarizing doesn't replace an existing one; "Remake" does.
+- **FR-7.2** Every number shown must appear in the item's summary; sponsor/ad segments are excluded.
+- **FR-7.3** Download as PNG (2× resolution), full-size page, print / save as PDF; a colour scheme per top-level topic; readable at phone width.
+
 ## Quality (non-functional)
 
 | ID | Requirement | How it's met |

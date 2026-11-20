@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Infographic · {{ item.title }} · Video Vault{% endblock %}
+{% block body %}
+<main class="detail igpage">
+  <p class="crumbs"><a href="/items/{{ item.id }}">← {{ item.title }}</a></p>
+  <div class="pagebar">
+    <span class="muted small">Made by AI from this video's summary. Numbers are checked against the summary.</span>
+    <span class="actions">
+      <button type="button" class="secondary" data-ig-download="ig-{{ item.id }}" data-ig-name="{{ item.title }}">⬇ Download PNG</button>
+      <button type="button" class="secondary" onclick="window.print()">🖨 Print / PDF</button>
+    </span>
+  </div>
+  {% include "_infographic.html" %}
+</main>
+{% endblock %}
