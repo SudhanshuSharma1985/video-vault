@@ -28,5 +28,5 @@ unit of work, and record design decisions before code is written.
 
 ## Status (v1.2)
 
-- Units U1–U5 (v1), **U6 Learning** (v1.1) and **U7 Infographics** (v1.2) are built and in use.
-- **54 automated tests** (`pytest`), all passing. Some older checks are still only hand-verified; see the test plan.
+- Units U1–U5 (v1), **U6 Learning** (v1.1), **U7 Infographics** (v1.2) and **U8 Articles & papers** (v1.3) are built and in use.
+- **70 automated tests** (`pytest`), all passing. Some older checks are still only hand-verified; see the test plan.

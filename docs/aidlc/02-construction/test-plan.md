@@ -1,6 +1,6 @@
 # Test plan
 
-**Status (v1.2): 54 automated tests** in `tests/`, run in ~5 s, all passing:
+**Status (v1.3): 70 automated tests** in `tests/`, run in ~5 s, all passing:
 
 ```bash
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -11,6 +11,7 @@
 |---|---|
 | `tests/test_learn.py` | U6: SM-2 intervals, card cleaning/generation/review/isolation, path ordering and staleness, queue grouping, digest rules and rendering |
 | `tests/test_core.py` | Regression for T-1.1, T-1.2, T-2.9, T-3.3, T-5.1, T-5.2, T-5.3, T-5.7 |
+| `tests/test_kinds.py` | U8: arXiv, PDFs, article extraction, routing, uploads, paper processing |
 | `tests/test_infographic.py` | U7: number and ad checks, validation, generation, pages |
 | `tests/test_pages.py` | Web flows: every page renders; Watched → cards → review; watch filter; path page order; digest unread flag; cross-user isolation; open-redirect guard |
 
@@ -107,6 +108,19 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 | T-7.3 | Sponsor segments removed before the prompt (real Odoo case); promo keywords dropped from stats/ideas/takeaways | FR-7.2 |
 | T-7.4 | Generated automatically after a summary, not replaced on re-summarize; failures recorded | FR-7.1 |
 | T-7.5 | Video page and full-size page render it; Remake works; private to the owner | FR-7.3, NFR-SEC-5 |
+
+## U8 Articles & papers (v1.3), all automated 🤖
+
+| ID | Check | Req |
+|---|---|---|
+| T-8.1 | arXiv ids from abs/pdf/html/versioned/old-style links; look-alike hosts rejected | FR-8.1 |
+| T-8.2 | PDF text read with page markers; non-PDF rejected; oversized downloads refused | FR-8.3 |
+| T-8.3 | Article extraction keeps body and headings, drops nav/cookie/newsletter/share/comments/footer; author, date, site from JSON-LD/OG | FR-8.2 |
+| T-8.4 | Pasted links routed: arXiv to one paper (abs and pdf links deduplicated), PDF to paper, page to article | FR-8.1 |
+| T-8.5 | Upload: stored by hash, deduplicated, non-PDF refused, only the owner can open it, no path tricks | FR-8.5 |
+| T-8.6 | PDF paper processed end to end: title/authors from page 1, word count, paper prompt, item page wording | FR-8.3, FR-8.4 |
+| T-8.7 | arXiv paper keeps arXiv's official title/authors/date | FR-8.3 |
+| T-8.8 | Library kind filter and reading time | FR-8.5 |
 
 ## Manual / exploratory (before each release)
 

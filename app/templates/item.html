@@ -10,15 +10,26 @@
       <div class="player"><iframe src="https://www.youtube-nocookie.com/embed/{{ item.video_id }}" title="Video player" allowfullscreen loading="lazy"></iframe></div>
     {% elif item.thumbnail %}
       <img class="cover" src="{{ item.thumbnail }}" alt="">
+    {% else %}
+      <div class="doccover ph-{{ item.source }}">
+        <span class="docicon">{{ item.source | kind_icon }}</span>
+        <strong>{{ item.source | kind_label }}</strong>
+        {% if item.word_count %}<span>{{ item.word_count | reading_time }} · {{ '{:,}'.format(item.word_count) }} words</span>{% endif %}
+      </div>
     {% endif %}
     <div class="info">
+      <p class="kindtag inline">{{ item.source | kind_icon }} {{ item.source | kind_label }}</p>
       <h1>{{ item.title or item.url }}</h1>
+      {% if item.authors and item.source != 'youtube' %}<p class="authors">{{ item.authors }}</p>{% endif %}
       <p class="muted">
         {% if item.channel %}{% if item.channel_url %}<a href="{{ item.channel_url }}" target="_blank" rel="noopener">{{ item.channel }}</a>{% else %}{{ item.channel }}{% endif %}{% endif %}
         {% if item.published %} · {{ item.published }}{% endif %}
-        {% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% endif %}
+        {% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% elif item.word_count %} · {{ item.word_count | reading_time }}{% endif %}
       </p>
-      <p><a href="{{ item.url }}" target="_blank" rel="noopener">Open original ↗</a></p>
+      <p>
+        {% if not item.url.startswith('upload:') %}<a href="{{ item.url }}" target="_blank" rel="noopener">Open original ↗</a>{% endif %}
+        {% if item.pdf_url %}{% if not item.url.startswith('upload:') %} · {% endif %}<a href="{{ item.pdf_url }}" target="_blank" rel="noopener">📄 Open PDF</a>{% endif %}
+      </p>
       {% set it = item %}{% set back = '/items/' ~ item.id %}{% include "_watch.html" %}
       {% if path_pos %}<p class="small"><span class="level {{ path_pos.level }}">Step {{ path_pos.position }} · {{ path_pos.level }}</span>
         of the <a href="/topics/{{ path_pos.cat_id }}/path">learning path</a></p>{% endif %}
@@ -144,7 +155,7 @@
         {% endfor %}
       </div>
     {% elif item.cards_status != 'generating' %}
-      <p class="muted small">Cards are made automatically when you mark this as ✓ Watched.</p>
+      <p class="muted small">Cards are made automatically when you mark this as ✓ {{ watch_label('watched', item.source) }}.</p>
     {% endif %}
   </section>
   {% endif %}
@@ -161,7 +172,7 @@
   <details><summary>Original description</summary><pre class="pre">{{ item.description }}</pre></details>
   {% endif %}
   {% if item.transcript %}
-  <details><summary>{{ 'Transcript' if item.source == 'youtube' else 'Page text' }}</summary><pre class="pre">{{ item.transcript }}</pre></details>
+  <details><summary>{{ 'Transcript' if item.source == 'youtube' else 'Full text' }}</summary><pre class="pre">{{ item.transcript }}</pre></details>
   {% endif %}
 </main>
 {% endblock %}

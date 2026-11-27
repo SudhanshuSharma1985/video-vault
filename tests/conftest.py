@@ -56,6 +56,11 @@ class FakeModel:
                 "takeaways": ["Cap tokens", "Cache FAQs", "Monitor P95"]})
         if "weekly digest" in system:
             return "# Your week in Video Vault\n\nYou saved [S1].\n\n## What to watch next\n- [S1, S2]"
+        if "This is a research paper" in prompt:
+            return json.dumps({"category": "LLM Breakthroughs", "subcategory": "Transformers", "brief": "A paper.",
+                               "key_points": ["Problem", "Method", "Results: 41.8 BLEU", "Limits"], "sections": [],
+                               "mentions": [], "tags": ["paper"], "detected_title": "Attention Is All You Need",
+                               "detected_authors": "Ashish Vaswani, Noam Shazeer"})
         if "file videos" in system:
             return json.dumps({"category": "AI System Design", "subcategory": "Caching", "confidence": "high"})
         return json.dumps({"category": "AI System Design", "subcategory": "Caching", "brief": "b",

@@ -67,6 +67,13 @@ FTS5 has no foreign keys: chunks are deleted explicitly when an item is deleted 
 `question, answer` (markdown with `[E3]` citations), `refs` (JSON: n, kind, item_id/category_id,
 title, start, url), created_at.
 
+## Articles and papers (v1.3)
+
+`items.source` is the kind: `youtube` (video), `web` (article), `paper` (arXiv, PDF link or upload; uploads use
+`url = upload:<sha256>`). New item fields: `authors`, `word_count` (reading time = words / 230 per minute),
+`pdf_url` (arXiv PDF, the PDF link, or `/files/<sha256>.pdf` for uploads). `transcript` holds the full text
+for every kind.
+
 ## Learning entities (v1.1)
 
 **Item** gains `watch_status` (`to_watch` default \| `watching` \| `watched`), `watched_at`,

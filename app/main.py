@@ -7,14 +7,15 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import truststore
 from dotenv import load_dotenv
 
 # Trust the operating system's certificates (needed when antivirus or a proxy inspects HTTPS).
 truststore.inject_into_ssl()
-from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -61,6 +62,33 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["duration"] = ingest.fmt_duration
+
+# What each kind of item is called, and how its watch status reads.
+KINDS = {"youtube": ("Video", "🎬"), "web": ("Article", "📰"), "paper": ("Paper", "📄")}
+WATCH_WORDS = {"youtube": {"to_watch": "To watch", "watching": "Watching", "watched": "Watched"},
+               "other": {"to_watch": "To read", "watching": "Reading", "watched": "Read"}}
+
+
+def kind_label(source: str | None) -> str:
+    return KINDS.get(source or "", KINDS["web"])[0]
+
+
+def kind_icon(source: str | None) -> str:
+    return KINDS.get(source or "", KINDS["web"])[1]
+
+
+def watch_label(state: str | None, source: str | None) -> str:
+    words = WATCH_WORDS["youtube" if source == "youtube" else "other"]
+    return words.get(state or "to_watch", words["to_watch"])
+
+
+def reading_time(words: int | None) -> str:
+    """'12 min read' at about 230 words a minute."""
+    return f"{max(1, round(words / 230))} min read" if words else ""
+
+
+templates.env.filters.update(kind_label=kind_label, kind_icon=kind_icon, reading_time=reading_time)
+templates.env.globals.update(watch_label=watch_label)
 
 REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "1") != "0"
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -233,7 +261,8 @@ def logout(request: Request):
 # ---------------- library ----------------
 
 @app.get("/", response_class=HTMLResponse)
-def library(request: Request, cat: str | None = None, q: str | None = None, watch: str | None = None):
+def library(request: Request, cat: str | None = None, q: str | None = None, watch: str | None = None,
+            kind: str | None = None):
     user = current_user(request)
     tree = db.category_tree(user["id"])
     active = None
@@ -244,9 +273,9 @@ def library(request: Request, cat: str | None = None, q: str | None = None, watc
     # Which top-level topic to show expanded in the sidebar.
     open_id = (active["parent_id"] or active["id"]) if active else None
     items = db.list_items(user["id"], category_id=active["id"] if active else None,
-                          q=(q or "").strip() or None, uncategorized=(cat == "uncategorized"), watch=watch)
+                          q=(q or "").strip() or None, uncategorized=(cat == "uncategorized"), watch=watch, kind=kind)
     return render(request, "library.html", user=user, tree=tree, items=items, open_id=open_id,
-                  active=active, active_key=cat or "", q=q or "", watch=watch or "",
+                  active=active, active_key=cat or "", q=q or "", watch=watch or "", kind=kind or "",
                   total=db.total_items(user["id"]), uncategorized=db.count_uncategorized(user["id"]),
                   flash=request.session.pop("flash", None), llm_ready=llm.configured(),
                   bookmarklet_origin=str(request.base_url).rstrip("/"))
@@ -266,13 +295,23 @@ def add_item(request: Request, background: BackgroundTasks, url: str = Form(...)
     vid = ingest.youtube_id(url)
     if vid:
         return _queue(request, background, user, ingest.canonical_youtube_url(vid), "youtube", vid)
+    aid = ingest.arxiv_id(url)
+    if aid:  # arXiv abstract or PDF link -> one paper, whichever link was pasted
+        return _queue(request, background, user, ingest.canonical_arxiv_url(aid), "paper", None)
 
-    # Any other page: look for embedded/linked YouTube videos first.
     try:
-        final_url, html = ingest.fetch_page(url)
+        final_url, ctype, body = ingest.fetch(url)
+    except ingest.TooLarge as e:
+        flash(request, str(e))
+        return RedirectResponse("/", status_code=303)
     except Exception as e:
         flash(request, f"Couldn't open that page: {e}")
         return RedirectResponse("/", status_code=303)
+    if ingest.is_pdf(ctype, body):
+        return _queue(request, background, user, final_url, "paper", None)
+
+    # Any other page: look for embedded/linked YouTube videos first; otherwise it's an article.
+    html = ingest.decode_html(ctype, body)
     vids = ingest.youtube_ids_in_html(html)
     if vids:
         page = ingest.page_metadata_and_text(final_url, html)
@@ -305,6 +344,52 @@ async def add_batch(request: Request, background: BackgroundTasks):
             added += 1
     flash(request, f"Added {added} item(s). Summaries will appear in a minute.")
     return RedirectResponse("/", status_code=303)
+
+
+UPLOADS = BASE.parent / "uploads"  # uploaded PDFs, named by content hash (git-ignored)
+
+
+@app.post("/items/upload")
+async def upload_pdf(request: Request, background: BackgroundTasks, file: UploadFile = File(...)):
+    """Save a PDF from this computer as a paper."""
+    user = current_user(request)
+    data = await file.read(ingest.MAX_DOWNLOAD + 1)
+    if len(data) > ingest.MAX_DOWNLOAD:
+        flash(request, f"That PDF is larger than the {ingest.MAX_DOWNLOAD // 1048576} MB limit.")
+        return RedirectResponse("/", status_code=303)
+    if data[:5] != b"%PDF-":
+        flash(request, "That file isn't a PDF.")
+        return RedirectResponse("/", status_code=303)
+    digest = hashlib.sha256(data).hexdigest()
+    url = f"upload:{digest}"
+    existing = db.find_item_by_url(user["id"], url)
+    if existing:
+        flash(request, "That PDF is already in your vault.")
+        return RedirectResponse(f"/items/{existing['id']}", status_code=303)
+    UPLOADS.mkdir(exist_ok=True)
+    path = UPLOADS / f"{digest}.pdf"
+    if not path.exists():
+        path.write_bytes(data)
+    name = re.sub(r"[_]+", " ", Path(file.filename or "Uploaded paper").stem).strip()[:200] or "Uploaded paper"
+    item_id = db.create_item(user["id"], url, "paper", None)
+    db.update_item(item_id, title=name, channel="Uploaded PDF", pdf_url=f"/files/{digest}.pdf")
+    background.add_task(process_item, item_id)
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
+
+
+@app.get("/files/{digest}.pdf")
+def uploaded_file(request: Request, digest: str):
+    """An uploaded PDF, only for the account that uploaded it."""
+    user = current_user(request)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise HTTPException(404)
+    item = db.find_item_by_url(user["id"], f"upload:{digest}")
+    path = UPLOADS / f"{digest}.pdf"
+    if not item or not path.exists():
+        raise HTTPException(404)
+    safe = re.sub(r"[^\w .-]+", "", item.get("title") or "paper")[:80].strip() or "paper"
+    return FileResponse(path, media_type="application/pdf", filename=f"{safe}.pdf",
+                        content_disposition_type="inline")
 
 
 def _queue(request, background, user, url, source, vid):
@@ -726,7 +811,7 @@ def quick_classify(item: dict, meta: dict, keywords=None, yt_category=None) -> N
                          channel=meta.get("channel") or item.get("channel"),
                          description=meta.get("description") or item.get("description"),
                          keywords=keywords, yt_category=yt_category,
-                         source="YouTube video" if item["source"] == "youtube" else "Web page",
+                         source={"youtube": "YouTube video", "paper": "Research paper"}.get(item["source"], "Article"),
                          categories=llm.format_tree(db.category_tree(uid)))
     except Exception:  # noqa: BLE001 - filing early is a nice-to-have; the summary will file it anyway
         log.exception("quick classify failed for item %s", item["id"])
@@ -756,6 +841,8 @@ def process_item(item_id: int):
                 transcript = item["transcript"]  # already have it; don't ask YouTube again
             else:
                 transcript = ingest.youtube_transcript(item["video_id"])  # may raise YouTubeBlocked
+        elif item["source"] == "paper":
+            meta, transcript = read_paper(item)
         else:
             try:
                 final_url, html = ingest.fetch_page(item["url"])
@@ -766,6 +853,8 @@ def process_item(item_id: int):
                 if not item.get("transcript"):
                     raise
                 meta, transcript = {}, item["transcript"]
+        if item["source"] != "youtube" and transcript:
+            meta["word_count"] = ingest.word_count(transcript)
         meta = {k: v if v else item.get(k) for k, v in meta.items()}
         db.update_item(item_id, transcript=transcript, **meta)
         content = transcript or ""
@@ -781,10 +870,17 @@ def process_item(item_id: int):
         result = llm.summarize(title=meta.get("title") or item.get("title"),
                                channel=meta.get("channel") or item.get("channel"),
                                description=meta.get("description") or item.get("description"),
-                               content=content,
-                               source="YouTube video transcript" if item["source"] == "youtube" else "Web page",
+                               content=content, kind=item["source"],
+                               source=llm.SOURCE_LABELS.get(item["source"], "Web page"),
                                categories=llm.format_tree(db.category_tree(uid)))
         top_name, sub_name = result.pop("category"), result.pop("subcategory")
+        found_title, found_authors = result.pop("detected_title", None), result.pop("detected_authors", None)
+        if item["source"] == "paper" and not ingest.arxiv_id(item["url"]):
+            # A PDF's own metadata rarely has a real title; the model reads it off the first page.
+            if found_title:
+                result["title"] = found_title
+            if found_authors and not (meta.get("authors") or item.get("authors")):
+                result["authors"] = found_authors
         if item.get("category_manual") and item.get("category_id"):
             category_id = item["category_id"]  # the user picked this by hand; keep it
         else:
@@ -795,6 +891,41 @@ def process_item(item_id: int):
         db.update_item(item_id, status="failed", error=str(e)[:500])
         return
     after_item_done(item, category_id)
+
+
+def read_paper(item: dict) -> tuple[dict, str]:
+    """Metadata and full text for a paper: arXiv link, PDF link or uploaded PDF."""
+    if item.get("transcript"):
+        return {}, item["transcript"]  # already read; don't download again
+    url = item["url"]
+    aid = ingest.arxiv_id(url)
+    if aid:
+        meta = ingest.arxiv_metadata(aid)
+        db.update_item(item["id"], **{k: v for k, v in meta.items() if v})
+        quick_classify(item, meta)  # title + abstract are enough to file it right away
+        _, _, data = ingest.fetch(meta["pdf_url"])
+    elif url.startswith("upload:"):
+        meta = {}
+        path = UPLOADS / f"{url.removeprefix('upload:')}.pdf"
+        if not path.exists():
+            raise RuntimeError("The uploaded PDF file is missing from the uploads folder.")
+        data = path.read_bytes()
+    else:
+        meta = {"pdf_url": url, "channel": (urlparse(url).hostname or "").removeprefix("www.") or None}
+        _, _, data = ingest.fetch(url)
+    text, pdf_meta = ingest.pdf_text(data)
+    if not text.strip():
+        raise RuntimeError("This PDF has no readable text (it may be scanned images, which would need OCR).")
+    if not aid:
+        title = pdf_meta.get("title")
+        if title and len(title.split()) >= 3 and not re.search(r"\.(docx?|tex|pdf)$|^untitled", title, re.I):
+            meta["title"] = title
+        if pdf_meta.get("authors"):
+            meta["authors"] = pdf_meta["authors"]
+        meta["description"] = " ".join(text[:1500].split())  # first page: title, authors, abstract
+        quick_classify(item, {"title": meta.get("title") or item.get("title"), "description": meta["description"],
+                              "channel": meta.get("channel") or item.get("channel")})
+    return meta, text
 
 
 def after_item_done(item: dict, category_id: int | None) -> None:

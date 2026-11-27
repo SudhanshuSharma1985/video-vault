@@ -106,6 +106,11 @@ Each decision: context → decision → consequences. "Superseded" marks decisio
 - **Decision:** The model returns structured content (headline, stats, ideas, flow, compare, takeaways); a fixed HTML/CSS template draws it, in one of 8 colour schemes chosen by top-level topic. Validation: every number in a stat must appear in the item's summary (digits compared), over-long stat values are dropped rather than cut, flows need 3–6 steps, comparisons two sides with ≥ 2 points. Sponsor segments are removed **before** the model sees the summary (mentions noted as sponsors, promo sections/key points) and anything still naming a sponsor or promo is dropped. PNG export runs in the browser with `html-to-image@1.11.11` (pinned, loaded on first use); the poster uses no external images so export never fails on cross-origin images.
 - **Consequences:** Consistent, legible, safe posters; ~6 s and a fraction of a cent each. The look is fixed by the template, not per video. A sponsor the summary doesn't label could still slip through.
 
+### ADR-023 Articles and papers with pure-Python extraction
+- **Context:** `trafilatura` (article extraction) needs `lxml`, whose compiled DLL is blocked on the owner's PC by Windows Application Control, a deliberate security policy that we don't work around.
+- **Decision:** Articles: BeautifulSoup (`html.parser`) with clutter removal by tag and class/id pattern, picking the container with the most paragraph text, keeping headings; metadata from Open Graph, JSON-LD and `<time>`. Papers: `pypdf` (pure Python) with `[page N]` markers, max 300 pages, 40 MB download/upload limit; arXiv metadata from the official API (`xml.etree`). Uploaded PDFs are stored by SHA-256 in `uploads/` (git-ignored) and served only to the uploading account. Item kind stays in `items.source` (`youtube` / `web` = article / `paper`); new columns `authors`, `word_count`, `pdf_url`. Summaries get kind-specific instructions; for non-arXiv PDFs the model also returns the title/authors from page 1.
+- **Consequences:** No compiled dependencies added. Extraction is good on typical blogs and newsletters; JavaScript-only or paywalled pages yield thin text; scanned PDFs need OCR (not supported).
+
 ---
 
 ## Superseded

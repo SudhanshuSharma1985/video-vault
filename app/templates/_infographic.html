@@ -1,11 +1,11 @@
 {# The infographic poster. Needs: ig (content), item, palette. Self-contained colours so downloads look the same in light and dark mode. #}
 <div class="ig ig-{{ palette }}" id="ig-{{ item.id }}">
   <header class="ig-head">
-    <p class="ig-kicker">Video summary{% if item.category %} · {{ item.category }}{% endif %}</p>
+    <p class="ig-kicker">{{ item.source | kind_label }} summary{% if item.category %} · {{ item.category }}{% endif %}</p>
     <h2 class="ig-title">{{ ig.headline }}</h2>
     {% if ig.big_idea %}<p class="ig-big">{{ ig.big_idea }}</p>{% endif %}
     <p class="ig-meta">
-      ▶ {{ item.title }}{% if item.channel %} · {{ item.channel }}{% endif %}{% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% endif %}
+      {{ item.source | kind_icon }} {{ item.title }}{% if item.authors and item.source != 'youtube' %} · {{ item.authors | truncate(60) }}{% elif item.channel %} · {{ item.channel }}{% endif %}{% if item.duration_seconds %} · {{ item.duration_seconds | duration }}{% elif item.word_count %} · {{ item.word_count | reading_time }}{% endif %}
     </p>
   </header>
 
@@ -60,6 +60,6 @@
 
   <footer class="ig-foot">
     <span>▶ Video Vault</span>
-    <span>{{ item.url | replace('https://www.', '') | replace('https://', '') }}</span>
+    <span>{{ 'Uploaded PDF' if item.url.startswith('upload:') else (item.url | replace('https://www.', '') | replace('https://', '')) | truncate(70) }}</span>
   </footer>
 </div>

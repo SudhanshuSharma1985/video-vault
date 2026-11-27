@@ -44,6 +44,13 @@ IDs are referenced from the user stories, the test plan and the design decisions
 - **FR-6.5** Learning paths: for any topic with ≥ 2 items, the AI orders all of them from basics to advanced (level, why here, what you'll learn) and names what's missing. The path shows watched progress and flags when the topic's items have changed.
 - **FR-6.6** Weekly digest: written automatically every 7 days while the app runs (and on request): the week's numbers, highlights, focus, new topics, 3–5 "watch next" picks from the queue, and review status. Unread digests are flagged in the navigation and the library; past digests are kept.
 
+### Articles and papers (FR-8), added in v1.3
+- **FR-8.1** Three kinds of items: video, article (any web page without videos, or the page itself), paper (arXiv link, any PDF link, or an uploaded PDF up to 40 MB). arXiv abstract/PDF/versioned links are one paper.
+- **FR-8.2** Articles: clean main text (navigation, cookie banners, comments, share and newsletter blocks removed; headings kept), title, author, date, site.
+- **FR-8.3** Papers: arXiv metadata from the official API; full text from the PDF with page markers; title and authors read from the first page when the PDF lacks them; clear error for scanned/encrypted PDFs.
+- **FR-8.4** Summaries adapted per kind (papers: problem, method, results with numbers, limitations; outline follows the paper's sections).
+- **FR-8.5** Kind shown everywhere (badge, icon, "To read / Reading / Read", reading time, "Full text"); library filter by kind; uploaded PDFs only visible to their owner.
+
 ### Infographics (FR-7), added in v1.2
 - **FR-7.1** Each summarized item gets a one-page infographic automatically (headline, big idea, 0–4 key numbers, 3–6 key ideas with icons, optional 3–6 step flow, optional two-sided comparison, 3 takeaways); older items via a button. Re-summarizing doesn't replace an existing one; "Remake" does.
 - **FR-7.2** Every number shown must appear in the item's summary; sponsor/ad segments are excluded.

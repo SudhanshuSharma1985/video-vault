@@ -1,7 +1,7 @@
-{# Watch-status switch. Needs: it (item), back (where to return). #}
+{# Watch/read-status switch. Needs: it (item), back (where to return). Wording follows the item's kind. #}
 <form method="post" action="/items/{{ it.id }}/watch" class="watchswitch">
   <input type="hidden" name="back" value="{{ back }}">
-  {% for s, label in [('to_watch', 'To watch'), ('watching', 'Watching'), ('watched', '✓ Watched')] %}
-    <button name="status" value="{{ s }}" class="{{ 'on' if (it.watch_status or 'to_watch') == s }}" {{ 'aria-pressed=true' if (it.watch_status or 'to_watch') == s }}>{{ label }}</button>
+  {% for s in ['to_watch', 'watching', 'watched'] %}
+    <button name="status" value="{{ s }}" class="{{ 'on' if (it.watch_status or 'to_watch') == s }}" {{ 'aria-pressed=true' if (it.watch_status or 'to_watch') == s }}>{{ '✓ ' if s == 'watched' }}{{ watch_label(s, it.source) }}</button>
   {% endfor %}
 </form>

@@ -26,9 +26,12 @@ A personal website for saving the talks, podcasts and articles you watch or read
 - **Learning paths.** On any topic with 2+ videos, **🧭 Learning path** orders them from basics to advanced, says why each comes where it does, and what's missing.
 - **Digest.** Every 7 days (while the app runs) you get a digest: what you saved and watched, highlights, and what to watch next. A dot in the menu means a new one is waiting.
 
-**Ways to add things**
-- Paste a YouTube link (watch, youtu.be, shorts or live) into the top bar.
-- Paste **any web page**, such as a blog, newsletter or conference page. Video Vault finds the YouTube videos on it and lets you tick which ones to save. A page with no videos is saved and summarized as an article.
+**Three kinds of items: 🎬 videos, 📰 articles, 📄 papers**
+- Paste a **YouTube link** (watch, youtu.be, shorts or live) into the top bar.
+- Paste an **article** (blog post, newsletter, docs page): the main text is extracted cleanly (menus, cookie banners, comments and share buttons removed) with author, date and site. If the page embeds YouTube videos, you can tick which videos to save, and/or the page itself.
+- Paste an **arXiv link** (abstract or PDF, any version): official title, authors, date and abstract from arXiv, plus the full text of the PDF.
+- Paste a link to **any PDF**, or press **⬆ PDF** to upload one from your computer. The AI reads the title and authors off the first page when the PDF doesn't record them. Uploaded files are kept in `uploads/` (not in git) and only the account that uploaded a PDF can open it. Limit: 40 MB; scanned PDFs without a text layer can't be read.
+- Papers get paper-style summaries (problem, method, results with numbers, limitations). Articles and papers show reading time and use **To read / Reading / Read**. Flashcards, infographics, topic pages, Ask, learning paths and the digest work the same for all three kinds; the library can be filtered by kind.
 - Use the **bookmarklet** in the sidebar under "Save from any site". Drag it to your bookmarks bar, then click it on any page.
 
 ---
@@ -91,7 +94,8 @@ app/ingest.py    YouTube metadata and transcripts, web page scraping
 app/llm.py       summarization prompt and OpenRouter call
 app/wiki.py      topic pages, search + "Ask my library", Obsidian export
 app/learn.py     watch status, flashcards (SM-2), learning paths, weekly digest
-app/infographic.py  per-video infographic: extraction, number checks, ad filtering
+app/infographic.py  per-item infographic: extraction, number checks, ad filtering
+uploads/         uploaded PDFs (git-ignored)
 tests/          pytest suite (fake model, throwaway database)
 app/db.py        SQLite schema and queries
 app/templates/   HTML pages

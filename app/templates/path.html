@@ -8,7 +8,7 @@
   <div class="pagebar">
     <span class="muted small">
       {{ n_items }} source{{ 's' if n_items != 1 }}
-      {% if path and path.status == 'ready' %} · {{ path.done }} of {{ path.steps | length }} watched{% endif %}
+      {% if path and path.status == 'ready' %} · {{ path.done }} of {{ path.steps | length }} done{% endif %}
       {% if path and path.outdated %} · <strong class="warntext">sources changed since this path was made</strong>{% endif %}
     </span>
     {% if n_items >= 2 %}
@@ -20,23 +20,23 @@
   </div>
 
   {% if path and path.status == 'building' %}
-    <p class="working"><span class="spinner"></span> Ordering {{ n_items }} sources from basics to advanced… this page refreshes by itself.</p>
+    <p class="working"><span class="spinner"></span> Ordering {{ n_items }} items from basics to advanced… this page refreshes by itself.</p>
   {% elif path and path.status == 'failed' %}
     <p class="alert">Couldn't make the path: {{ path.error }}</p>
   {% endif %}
 
   {% if n_items < 2 %}
-    <div class="empty">A learning path needs at least 2 videos in this topic. It has {{ n_items }}.</div>
+    <div class="empty">A learning path needs at least 2 items in this topic. It has {{ n_items }}.</div>
   {% elif path and path.status == 'ready' %}
     {% if path.intro %}<p class="lead">{{ path.intro }}</p>{% endif %}
-    {% if path.done == path.steps | length %}<p class="flash">🎓 You've watched every step of this path.</p>{% endif %}
+    {% if path.done == path.steps | length %}<p class="flash">🎓 You've finished every step of this path.</p>{% endif %}
     <ol class="path">
       {% for s in path.steps %}{% set it = s.item %}
       <li class="{{ 'done' if it.watch_status == 'watched' }}">
         <div class="pstep">
           <span class="level {{ s.level }}">{{ s.level }}</span>
           <a class="qtitle" href="/items/{{ it.id }}">{{ it.title }}</a>
-          <span class="muted small">{{ it.channel }}{% if it.duration_seconds %} · {{ it.duration_seconds | duration }}{% endif %}</span>
+          <span class="muted small">{{ it.source | kind_icon }} {{ it.channel }}{% if it.duration_seconds %} · {{ it.duration_seconds | duration }}{% elif it.word_count %} · {{ it.word_count | reading_time }}{% endif %}</span>
           {% if s.why %}<p><strong>Why here:</strong> {{ s.why }}</p>{% endif %}
           {% if s.learn %}<p><strong>You'll learn:</strong> {{ s.learn }}</p>{% endif %}
           {% set back = '/topics/' ~ cat.id ~ '/path' %}{% include "_watch.html" %}

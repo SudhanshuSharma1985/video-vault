@@ -10,7 +10,7 @@ import json_repair
 MAX_CHARS = 1_500_000
 
 SYSTEM = """You are a meticulous research assistant who turns long technical talks, podcasts,
-and articles into study notes. Be concrete: keep numbers, names of tools, models, papers,
+articles and research papers into study notes. Be concrete: keep numbers, names of tools, models, papers,
 companies and people exactly as said. Fix obvious auto-caption mistakes when you are confident
 (e.g. "rack" -> "RAG", "light lm" -> "LiteLLM"), otherwise keep the original wording.
 Never invent content that is not in the source. Reply with JSON only."""
@@ -50,15 +50,34 @@ Return a JSON object with these keys:
   (include numbers, tools and recommendations). Plain strings.
 - "sections": the outline of the content in order, 3-12 items, each
   {{"title": str, "start_seconds": int or null, "summary": str (1-2 sentences)}}.
-  For videos use the transcript timestamps for start_seconds; for articles use null.
+  For videos use the transcript timestamps for start_seconds; for articles and papers use null.
 - "mentions": tools, models, papers, books, companies or people worth looking up,
   each {{"name": str, "kind": "tool"|"model"|"paper"|"book"|"company"|"person"|"other", "note": str}}.
   Max 20.
-
+{kind_rules}
 CONTENT:
 {content}"""
 
-CLASSIFY_SYSTEM = """You file videos and articles into a personal topic library using only their
+SOURCE_LABELS = {"youtube": "YouTube video transcript", "web": "Article (web page text)",
+                 "paper": "Research paper (full text extracted from the PDF)"}
+
+KIND_RULES = {
+    "paper": """
+This is a research paper. Make the key points cover, in this order: the problem and why it matters,
+the core idea / method, the main results WITH their numbers (benchmarks, datasets, metrics,
+baselines), and the limitations or open questions. The outline should follow the paper's own
+sections (Introduction, Method, Experiments, ...). Ignore the reference list, page headers and
+footers. Also return:
+- "detected_title": the paper's exact title from its first page.
+- "detected_authors": its authors, comma separated (at most 8, then "et al.").
+""",
+    "web": """
+This is an article. The outline should follow the article's own sections or argument. Ignore
+navigation, cookie notices, ads, newsletter prompts and comments if any slipped into the text.
+""",
+}
+
+CLASSIFY_SYSTEM = """You file videos, articles and research papers into a personal topic library using only their
 title and metadata. Judge the subject from the title, channel, description and keywords.
 Reply with JSON only."""
 
@@ -198,13 +217,14 @@ def classify(*, title: str, channel: str, description: str, keywords: list[str] 
 
 
 def summarize(*, title: str, channel: str, description: str, content: str, source: str,
-              categories: str) -> dict:
+              categories: str, kind: str = "youtube") -> dict:
     if len(content) > MAX_CHARS:
         content = content[:MAX_CHARS] + "\n[...truncated...]"
     prompt = PROMPT.format(
         categories=categories,
         source=source, title=title or "", channel=channel or "",
         description=(description or "")[:3000], content=content,
+        kind_rules=KIND_RULES.get(kind, ""),
     )
     data = _chat_json(SYSTEM, prompt, max_tokens=8000)
 
@@ -219,4 +239,7 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         "key_points": [str(p) for p in as_list(data.get("key_points"))],
         "sections": [s for s in as_list(data.get("sections")) if isinstance(s, dict)],
         "mentions": [m for m in as_list(data.get("mentions")) if isinstance(m, dict)][:20],
+        # Papers only: title/authors read off the first page (PDF metadata is often empty).
+        "detected_title": " ".join(str(data.get("detected_title") or "").split())[:300] or None,
+        "detected_authors": " ".join(str(data.get("detected_authors") or "").split())[:300] or None,
     }

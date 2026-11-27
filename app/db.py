@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     url TEXT NOT NULL,
-    source TEXT NOT NULL,              -- 'youtube' or 'web'
+    source TEXT NOT NULL,              -- 'youtube' (video), 'web' (article) or 'paper' (arXiv / PDF)
     video_id TEXT,
     title TEXT,
     channel TEXT,
@@ -119,6 +119,11 @@ def init_db():
             c.execute("ALTER TABLE items ADD COLUMN infographic TEXT")
             c.execute("ALTER TABLE items ADD COLUMN infographic_status TEXT NOT NULL DEFAULT 'none'")
             c.execute("ALTER TABLE items ADD COLUMN infographic_error TEXT")
+        if "authors" not in cols("items"):
+            # Articles and papers: who wrote it, how long it is, where the PDF lives.
+            c.execute("ALTER TABLE items ADD COLUMN authors TEXT")
+            c.execute("ALTER TABLE items ADD COLUMN word_count INTEGER")
+            c.execute("ALTER TABLE items ADD COLUMN pdf_url TEXT")
         if "created_at" not in cols("categories"):
             c.execute("ALTER TABLE categories ADD COLUMN created_at TEXT")  # NULL = existed before tracking
         c.executescript(LEARN_SCHEMA)
@@ -384,9 +389,9 @@ def delete_item(uid: int, item_id: int) -> None:
 
 
 def list_items(uid: int, category_id: int | None = None, q: str | None = None,
-               uncategorized: bool = False, watch: str | None = None) -> list[dict]:
+               uncategorized: bool = False, watch: str | None = None, kind: str | None = None) -> list[dict]:
     sql = f"""SELECT i.id, i.url, i.source, i.title, i.channel, i.thumbnail, i.brief, i.tags,
-                    i.status, i.error, i.duration_seconds, i.created_at, i.watch_status,
+                    i.status, i.error, i.duration_seconds, i.created_at, i.watch_status, i.word_count, i.authors,
                     {CATEGORY_LABEL} AS category,
                     '[]' AS key_points, '[]' AS sections, '[]' AS mentions
              FROM items i LEFT JOIN categories cat ON cat.id = i.category_id
@@ -402,6 +407,9 @@ def list_items(uid: int, category_id: int | None = None, q: str | None = None,
     if watch in ("to_watch", "watching", "watched"):
         sql += " AND i.watch_status=?"
         args.append(watch)
+    if kind in ("youtube", "web", "paper"):
+        sql += " AND i.source=?"
+        args.append(kind)
     if q:
         like = f"%{q}%"
         sql += """ AND (i.title LIKE ? OR i.channel LIKE ? OR i.brief LIKE ? OR i.tags LIKE ?

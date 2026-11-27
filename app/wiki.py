@@ -500,9 +500,11 @@ def export_obsidian(uid: int) -> bytes:
     for it in items:
         name = src_note[it["id"]]
         cat_id = it.get("category_id")
-        fm = ["---", f"type: {'video' if it['source'] == 'youtube' else 'article'}",
+        fm = ["---", f"type: {({'youtube': 'video', 'paper': 'paper'}).get(it['source'], 'article')}",
               f"title: {_yaml(it.get('title') or '')}", f"url: {_yaml(it['url'])}",
               f"channel: {_yaml(it.get('channel') or '')}"]
+        if it.get("authors"):
+            fm.append(f"authors: {_yaml(it['authors'])}")
         if it.get("published"):
             fm.append(f"published: {_yaml(it['published'])}")
         if it.get("duration_seconds"):

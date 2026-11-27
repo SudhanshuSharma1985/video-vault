@@ -367,7 +367,9 @@ def watch_queue(uid: int) -> dict:
         g["has_path"] = any(it["path"] for it in g["items"])
     ordered = sorted(groups.values(), key=lambda g: (g["label"] == "Unsorted", g["label"].lower()))
     total_seconds = sum(full[i["id"]].get("duration_seconds") or 0 for i in items)
-    return {"watching": watching, "groups": ordered, "count": len(items), "total_seconds": total_seconds}
+    total_words = sum(full[i["id"]].get("word_count") or 0 for i in items if full[i["id"]]["source"] != "youtube")
+    return {"watching": watching, "groups": ordered, "count": len(items), "total_seconds": total_seconds,
+            "total_words": total_words}
 
 
 # ---------------- weekly digest ----------------
@@ -377,8 +379,8 @@ Be specific (mention actual ideas, not just titles), encouraging but not cheesy.
 
 DIGEST_PROMPT = """Period: {start} to {end}
 
-Numbers: saved {n_saved}, watched {n_watched}, flashcard reviews {n_reviews}, flashcards due now {n_due},
-still to watch {n_queue} ({queue_hours} hours).
+Numbers: saved {n_saved}, finished (watched or read) {n_watched}, flashcard reviews {n_reviews}, flashcards due now {n_due},
+still in the queue {n_queue} ({queue_hours} hours of video plus articles and papers).
 
 New topics created this week: {new_topics}
 
@@ -390,14 +392,14 @@ Write the digest:
 One or two sentences with the week's numbers.
 
 ## Highlights
-2-4 of the most interesting ideas from what was saved or watched this week, each in 1-2 sentences, citing [S#].
-(If nothing was saved or watched this week, skip this section.)
+2-4 of the most interesting ideas from what was saved or finished this week, each in 1-2 sentences, citing [S#].
+(If nothing was saved or finished this week, skip this section.)
 
 ## What you're focusing on
 1-2 sentences on the themes this week shows. Mention new topics if any.
 
 ## What to watch next
-3-5 picks from the "to watch" sources, one line each: [S#] and why now (builds on this week, is a
+3-5 picks from the "to watch" / "to read" sources (videos, articles or papers), one line each: [S#] and why now (builds on this week, is a
 beginner step of a learning path, or fills a gap). If none are left to watch, suggest what kind of
 video to look for next.
 
@@ -473,8 +475,8 @@ def build_digest(uid: int) -> int | None:
              "new_topics": [db.category_path(uid, c) for c in new_cats]}
 
     if not llm.configured() or not items:
-        content = ("# Your week in Video Vault\n\nA quiet week: nothing new was saved or watched. "
-                   "Save a video or two and the next digest will have more to say.")
+        content = ("# Your week in Video Vault\n\nA quiet week: nothing new was saved or finished. "
+                   "Save something new and the next digest will have more to say.")
     else:
         blocks = []
         for n, it in enumerate(items, 1):
@@ -482,14 +484,16 @@ def build_digest(uid: int) -> int | None:
             if it["id"] in saved:
                 tags.append("saved this week")
             if it["id"] in watched:
-                tags.append("watched this week")
+                tags.append("finished this week")
             if it.get("watch_status") != "watched":
-                tags.append("to watch" if it.get("watch_status") == "to_watch" else "currently watching")
+                verb = "watch" if it["source"] == "youtube" else "read"
+                tags.append(f"to {verb}" if it.get("watch_status") == "to_watch" else f"currently {verb}ing")
             p = pos.get(it["id"])
             if p:
                 tags.append(f"step {p['position']} ({p['level']}) of a learning path")
             dur = f", {wiki.fmt_ts(it['duration_seconds'])}" if it.get("duration_seconds") else ""
-            blocks.append(f'[S{n}] "{it.get("title")}" ({it.get("category") or "unsorted"}{dur}) [{", ".join(tags)}]\n'
+            kind = {"youtube": "video", "paper": "paper"}.get(it["source"], "article")
+            blocks.append(f'[S{n}] {kind} "{it.get("title")}" ({it.get("category") or "unsorted"}{dur}) [{", ".join(tags)}]\n'
                           f"  {it.get('brief') or ''}")
         try:
             content = llm.chat_text(DIGEST_SYSTEM, DIGEST_PROMPT.format(

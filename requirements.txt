@@ -10,3 +10,4 @@ youtube-transcript-api>=1.2.0
 truststore==0.10.1
 json-repair==0.52.0
 markdown-it-py==3.0.0
+pypdf==5.1.0

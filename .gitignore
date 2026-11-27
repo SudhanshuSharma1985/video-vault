@@ -7,3 +7,5 @@
 *.db-journal
 __pycache__/
 .pytest_cache/
+# Uploaded PDFs (can be large; kept out of git)
+uploads/

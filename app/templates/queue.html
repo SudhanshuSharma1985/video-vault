@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}To watch · Video Vault{% endblock %}
+{% block title %}Queue · Video Vault{% endblock %}
 {% block body %}
 <main class="detail wide">
-  <h1>To watch</h1>
-  <p class="muted">{{ q.count }} video{{ 's' if q.count != 1 }} not watched yet{% if q.total_seconds %}, about {{ (q.total_seconds / 3600) | round(1) }} hours{% endif %}.
-    Grouped by topic. Where a topic has a <strong>learning path</strong>, videos are in path order (basics first).</p>
+  <h1>Queue</h1>
+  <p class="muted">{{ q.count }} item{{ 's' if q.count != 1 }} still to watch or read{% if q.total_seconds %}: about {{ (q.total_seconds / 3600) | round(1) }} hours of video{% endif %}{% if q.total_words %}{{ ' and ' if q.total_seconds else ': ' }}{{ q.total_words | reading_time }} of reading{% endif %}.
+    Grouped by topic. Where a topic has a <strong>learning path</strong>, items are in path order (basics first).</p>
 
   {% if q.watching %}
   <section>
-    <h2>Continue watching</h2>
+    <h2>In progress</h2>
     {% for it in q.watching %}{% set back = '/queue' %}{% include "_queue_row.html" %}{% endfor %}
   </section>
   {% endif %}

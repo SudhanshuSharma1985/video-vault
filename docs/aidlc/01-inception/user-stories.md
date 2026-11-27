@@ -65,6 +65,15 @@ As a learner, I want to ask a question and get an answer from my own sources.
 - AC3: Answers come from several sources when several are relevant (at most 3 excerpts per source).
 - AC4: Past questions are kept and can be deleted.
 
+## Articles and papers (v1.3)
+
+**US-17 Save what I read, not just what I watch** [FR-8.1 – FR-8.5]
+As a learner, I want to save articles and research papers (links or my own PDFs) and get the same summaries, topics, flashcards and infographics as for videos.
+- AC1: A blog link becomes an article with clean text, author and date; an arXiv or PDF link becomes a paper; I can upload a PDF.
+- AC2: Paper summaries cover problem, method, results with numbers and limitations; a PDF without metadata still gets its real title.
+- AC3: The app says "read" for articles and papers, shows reading time, and lets me filter the library by kind.
+- AC4: Nobody else can open a PDF I uploaded.
+
 ## Infographics (v1.2)
 
 **US-16 See a video at a glance** [FR-7.1 – FR-7.3]
