@@ -111,6 +111,11 @@ Each decision: context → decision → consequences. "Superseded" marks decisio
 - **Decision:** Articles: BeautifulSoup (`html.parser`) with clutter removal by tag and class/id pattern, picking the container with the most paragraph text, keeping headings; metadata from Open Graph, JSON-LD and `<time>`. Papers: `pypdf` (pure Python) with `[page N]` markers, max 300 pages, 40 MB download/upload limit; arXiv metadata from the official API (`xml.etree`). Uploaded PDFs are stored by SHA-256 in `uploads/` (git-ignored) and served only to the uploading account. Item kind stays in `items.source` (`youtube` / `web` = article / `paper`); new columns `authors`, `word_count`, `pdf_url`. Summaries get kind-specific instructions; for non-arXiv PDFs the model also returns the title/authors from page 1.
 - **Consequences:** No compiled dependencies added. Extraction is good on typical blogs and newsletters; JavaScript-only or paywalled pages yield thin text; scanned PDFs need OCR (not supported).
 
+### ADR-024 Incremental learning: AI labels, scores in code
+- **Context:** "How much does this add to what I know?" needs a comparison at the level of ideas, not whole items; the stack has no embedding model (and compiled ML libraries may be blocked on the owner's PC).
+- **Decision:** Items are broken into knowledge units by the summary call (no extra call for new items; one extraction call per older item). Comparison scope: same user, same top-level topic incl. sub-topics, items created earlier, plus "I already know" units. Up to 120 candidate units are pre-selected by word overlap, then one model call labels every new unit new / builds_on / known / contradicts with the matching unit; labels that claim an overlap without a valid match are downgraded to new, and internal reference numbers are removed from notes. Scores are computed in code (weights in FR-9.3), so they are reproducible from stored labels and update without AI when watch status or "I already know" changes.
+- **Consequences:** ~0.03 cents per new item. Labels on borderline ideas vary between runs (observed ±5-12 points on re-scoring), so scores are presented as approximate with evidence links. Re-summarizing an earlier item replaces its units, which detaches later items' matches until they're rechecked.
+
 ---
 
 ## Superseded

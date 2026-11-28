@@ -7,11 +7,12 @@
   <div class="pagebar">
     <span class="muted small">
       {{ n_items }} source{{ 's' if n_items != 1 }}
+      {% if know.ideas %} · 🧠 <strong>{{ know.ideas }} ideas</strong> in your vault, {{ know.learned }} from items you've finished{% endif %}
       {% if page and page.updated_at %} · written {{ page.updated_at }} UTC{% endif %}
       {% if page and page.stale and page.status == 'ready' %} · <strong class="warntext">new sources since then</strong>{% endif %}
     </span>
     <span class="actions">
-      <a class="btn secondary" href="/?cat={{ cat.id }}">Show videos</a>
+      <a class="btn secondary" href="/?cat={{ cat.id }}">Show items</a>
       {% if n_items >= 2 %}<a class="btn secondary" href="/topics/{{ cat.id }}/path">🧭 Learning path</a>{% endif %}
       {% if n_items %}
       <form method="post" action="/topics/{{ cat.id }}/build"><button class="{{ '' if not page or page.stale or page.status != 'ready' else 'secondary' }}" {{ 'disabled' if page and page.status == 'building' }}>

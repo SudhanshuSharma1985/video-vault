@@ -124,10 +124,35 @@ def init_db():
             c.execute("ALTER TABLE items ADD COLUMN authors TEXT")
             c.execute("ALTER TABLE items ADD COLUMN word_count INTEGER")
             c.execute("ALTER TABLE items ADD COLUMN pdf_url TEXT")
+        if "novelty" not in cols("items"):
+            # Incremental learning: how much of this item is new compared with what came before.
+            c.execute("ALTER TABLE items ADD COLUMN novelty TEXT")
+            c.execute("ALTER TABLE items ADD COLUMN novelty_status TEXT NOT NULL DEFAULT 'none'")
+            c.execute("ALTER TABLE items ADD COLUMN novelty_error TEXT")
+        c.executescript(NOVELTY_SCHEMA)
         if "created_at" not in cols("categories"):
             c.execute("ALTER TABLE categories ADD COLUMN created_at TEXT")  # NULL = existed before tracking
         c.executescript(LEARN_SCHEMA)
 
+
+NOVELTY_SCHEMA = """
+-- Small, self-contained ideas an item teaches; compared across items to measure what's new.
+CREATE TABLE IF NOT EXISTS knowledge_units (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    concept TEXT,
+    statement TEXT NOT NULL,
+    importance INTEGER NOT NULL DEFAULT 2,      -- 1 detail, 2 useful, 3 core idea
+    start_seconds INTEGER,
+    label TEXT,                                 -- new | builds_on | known | contradicts (vs. earlier items)
+    match_unit_id INTEGER REFERENCES knowledge_units(id) ON DELETE SET NULL,
+    note TEXT,
+    user_known INTEGER NOT NULL DEFAULT 0,      -- "I already know this" (learned outside the app)
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_units_item ON knowledge_units(user_id, item_id);
+"""
 
 LEARN_SCHEMA = """
 -- Spaced-repetition flashcards made from an item's key points (SM-2 scheduling).
@@ -392,6 +417,7 @@ def list_items(uid: int, category_id: int | None = None, q: str | None = None,
                uncategorized: bool = False, watch: str | None = None, kind: str | None = None) -> list[dict]:
     sql = f"""SELECT i.id, i.url, i.source, i.title, i.channel, i.thumbnail, i.brief, i.tags,
                     i.status, i.error, i.duration_seconds, i.created_at, i.watch_status, i.word_count, i.authors,
+                    i.novelty,
                     {CATEGORY_LABEL} AS category,
                     '[]' AS key_points, '[]' AS sections, '[]' AS mentions
              FROM items i LEFT JOIN categories cat ON cat.id = i.category_id

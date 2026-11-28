@@ -22,6 +22,7 @@ Browser ──HTTP──> FastAPI (app/main.py)
 | `wiki.py` | Topic page build (per-topic lock + rebuild-again flag) and rendering; citation and `[[link]]` rewriting; search indexing; Ask (query expansion → FTS5 → answer); Obsidian export |
 | `learn.py` | Watch status; SM-2 scheduling; flashcard generation and review; learning paths (validated ordering, staleness, positions); the To-watch queue; weekly digest and its hourly scheduler thread |
 | `infographic.py` | Per-item infographic: ad removal, content extraction, number validation, colour scheme |
+| `novelty.py` | Incremental learning: knowledge units, scope (earlier items, same topic), candidate pre-selection, comparison call, score computation, rescoring |
 | `db.py` | Schema, migrations, all queries |
 
 ## Flow: saving a YouTube link
@@ -61,6 +62,8 @@ question ──> keywords from the question + model query expansion (≤300 toke
 | Learning path | briefs + key points of the topic's items | 3,000 | ~3 s |
 | Weekly digest | the week's items + queue picks + stats | 1,500 | ~3 s |
 | Infographic | summary without sponsor segments | 2,000 | ~6 s |
+| Incremental-learning comparison | new units + up to 120 earlier units | 4,000 | ~5-10 s |
+| Unit extraction (older items only) | full text | 5,000 | ~10 s |
 
 ## Flow: learning loop (v1.1)
 

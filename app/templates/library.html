@@ -82,6 +82,7 @@
         <div class="meta">
           <div class="row">
             {% if it.category %}<span class="pill">{{ it.category }}</span>{% endif %}
+            {% set np = it.novelty | novelty_pct %}{% if np is not none %}<span class="newpill" title="New to you compared with what you saved before it">🧠 {{ np }}% new</span>{% endif %}
             {% if it.status != 'done' %}<span class="status {{ it.status }}">{{ 'summarizing…' if it.status in ('pending','processing') else 'needs retry' }}</span>{% endif %}
           </div>
           <h3>{{ it.title or it.url }}</h3>

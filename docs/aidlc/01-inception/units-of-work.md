@@ -14,6 +14,7 @@ git history.
 | **U6 Learning** | Watch status + queue, flashcards + SM-2 review, learning paths, weekly digest, automated test suite | US-12 – US-15 | U2, U4 | v1.1 |
 | **U7 Infographics** | Content extraction, number and ad checks, poster template, PNG/print | US-16 | U2 | v1.2 |
 | **U8 Articles & papers** | Article extraction, arXiv + PDF reading, upload, per-kind summaries and wording | US-17 | U1, U2 | v1.3 |
+| **U9 Incremental learning** | Knowledge units, comparison with earlier items, scores, score card, chips, topic totals | US-18 | U2, U6 | v1.4 |
 
 ## Bolts as they should be planned next time
 

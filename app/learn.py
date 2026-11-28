@@ -143,6 +143,13 @@ def generate_cards(uid: int, item_id: int, replace: bool = False) -> int:
         title=item.get("title") or "", channel=item.get("channel") or "", brief=item.get("brief") or "",
         points="\n".join(f"- {p}" for p in item.get("key_points") or []) or "-",
         outline=outline or "-", n="4-8" if n_points >= 6 else "3-5")
+    # Incremental learning: don't make cards for what the learner already knows from earlier items.
+    from . import novelty
+    known = [u["statement"] for u in novelty.units_for_item(uid, item_id)
+             if u.get("user_known") or (u.get("label") == "known" and novelty.unit_novelty(u) == 0)]
+    if known:
+        prompt += ("\n\nThe learner ALREADY KNOWS these points from earlier sources; do not make cards about them, "
+                   "focus on what is new:\n" + "\n".join(f"- {s}" for s in known[:40]))
     try:
         data = llm.chat_json(CARD_SYSTEM, prompt, max_tokens=2500, timeout=120)
     except Exception as e:  # noqa: BLE001

@@ -63,8 +63,16 @@ class FakeModel:
                                "detected_authors": "Ashish Vaswani, Noam Shazeer"})
         if "file videos" in system:
             return json.dumps({"category": "AI System Design", "subcategory": "Caching", "confidence": "high"})
+        if "compare what a new source teaches" in system:
+            # Default: the first new unit is already known (matches E1); everything else is new.
+            return json.dumps({"labels": [{"n": 1, "label": "known", "match": "E1"}]})
         return json.dumps({"category": "AI System Design", "subcategory": "Caching", "brief": "b",
-                           "key_points": ["k"], "sections": [], "mentions": [], "tags": ["t"]})
+                           "key_points": ["k"], "sections": [], "mentions": [], "tags": ["t"],
+                           "knowledge_units": [
+                               {"concept": "semantic caching", "statement": "A semantic cache answers similar questions without an LLM call.",
+                                "importance": 3, "start_seconds": 60},
+                               {"concept": "cache invalidation", "statement": "Invalidate cached answers with change-data-capture events.",
+                                "importance": 2, "start_seconds": 120}]})
 
 
 @pytest.fixture()

@@ -1,0 +1,76 @@
+{# Incremental-learning card. Needs: item, nov (scores), units. #}
+{% set c = nov.counts %}
+{% set total = (c.new + c.builds_on + c.known + c.contradicts) or 1 %}
+<div class="nov">
+  <div class="nov-head">
+    <div class="nov-big" style="--p: {{ nov.pct_new }}">
+      <strong>{{ nov.pct_new }}%</strong>
+      <span>new to you</span>
+    </div>
+    <div class="nov-text">
+      {% if nov.topic_growth is none %}
+        <p><strong>Your first item in {{ nov.topic }}.</strong> Everything here starts your knowledge of this topic.</p>
+      {% else %}
+        {% set g = nov.topic_growth %}
+        <p>{% if g >= 100 %}{% set x = (1 + g / 100) %}
+            <strong>{{ 'Doubles' if x < 2.4 else ('nearly triples' | capitalize if x < 2.8 else 'Triples' if x < 3.4 else 'Multiplies by ' ~ (x | round(1))) }}</strong> your <strong>{{ nov.topic }}</strong> knowledge
+          {% else %}Adds about <strong>+{{ g }}%</strong> to your <strong>{{ nov.topic }}</strong> knowledge{% endif %}
+          <span class="muted small">(compared with {{ nov.earlier_items }} earlier item{{ 's' if nov.earlier_items != 1 }}, {{ nov.earlier_units }} ideas)</span></p>
+      {% endif %}
+      <div class="nov-bar" role="img" aria-label="{{ c.new }} new, {{ c.builds_on }} builds on, {{ c.known }} already known, {{ c.contradicts }} contradicts">
+        {% for key, cls in [('new', 'n-new'), ('contradicts', 'n-con'), ('builds_on', 'n-bld'), ('known', 'n-kno')] %}
+          {% if c[key] %}<span class="{{ cls }}" style="width: {{ (100 * c[key] / total) | round(1) }}%"></span>{% endif %}
+        {% endfor %}
+      </div>
+      <p class="nov-legend small">
+        <span><i class="n-new"></i>🆕 New {{ c.new }}</span>
+        <span><i class="n-bld"></i>➕ Builds on {{ c.builds_on }}</span>
+        <span><i class="n-kno"></i>✓ Already know {{ c.known }}</span>
+        {% if c.contradicts %}<span><i class="n-con"></i>⚠️ Contradicts {{ c.contradicts }}</span>{% endif %}
+      </p>
+      {% if nov.known_but_unwatched_items %}
+        <p class="small warntext">Some of what's "known" comes from items you saved but haven't {{ 'watched' if item.source == 'youtube' else 'finished' }} yet, so it only half counts. Finish those to really know it.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% set jumps = units | selectattr('label', 'in', ['new', 'contradicts']) | rejectattr('user_known') | selectattr('start_seconds') | list %}
+  {% if item.source == 'youtube' and jumps %}
+  <p class="nov-jumps small"><strong>▶ Skip to the new parts:</strong>
+    {% for u in jumps | sort(attribute='start_seconds') %}{% if loop.index <= 8 %}
+      <a href="https://www.youtube.com/watch?v={{ item.video_id }}&t={{ u.start_seconds }}s" target="_blank" rel="noopener" title="{{ u.statement }}">{{ u.start_seconds | duration or '0:00' }}</a>
+    {% endif %}{% endfor %}
+  </p>
+  {% endif %}
+
+  <details class="nov-units" {{ 'open' if units | length <= 12 }}>
+    <summary>What's new, and what you already have ({{ units | length }} ideas)</summary>
+    {% for group, title in [('new', '🆕 New to you'), ('contradicts', '⚠️ Disagrees with what you saved'), ('builds_on', '➕ Builds on what you know'), ('known', '✓ Already in your vault')] %}
+      {% set rows = units | selectattr('label', 'equalto', group) | list %}
+      {% if group == 'known' %}{% set rows = rows + (units | selectattr('user_known') | rejectattr('label', 'equalto', 'known') | list) %}{% endif %}
+      {% if group != 'known' %}{% set rows = rows | rejectattr('user_known') | list %}{% endif %}
+      {% if rows %}
+      <h4>{{ title }} <span class="muted small">{{ rows | length }}</span></h4>
+      <ul class="unitlist">
+        {% for u in rows %}
+        <li class="imp{{ u.importance }}">
+          <span>{{ u.statement }}{% if u.importance == 3 %} <em class="core">core</em>{% endif %}
+            {% if u.start_seconds is not none and item.source == 'youtube' %}<a class="ts" href="https://www.youtube.com/watch?v={{ item.video_id }}&t={{ u.start_seconds }}s" target="_blank" rel="noopener">{{ u.start_seconds | duration or '0:00' }}</a>{% endif %}</span>
+          {% if u.user_known %}
+            <span class="muted small">You marked this as known.</span>
+          {% elif u.match_item_id %}
+            <span class="muted small">{% if u.note %}{{ u.note }} · {% endif %}from
+              <a href="/items/{{ u.match_item_id }}">{{ u.match_title | truncate(60) }}</a>{% if u.match_start is not none and u.match_source == 'youtube' %}
+              at <a href="https://www.youtube.com/watch?v={{ u.match_video_id }}&t={{ u.match_start }}s" target="_blank" rel="noopener">{{ u.match_start | duration or '0:00' }}</a>{% endif %}{% if u.label == 'known' and u.match_watch != 'watched' %} <em>(not {{ 'watched' if u.match_source == 'youtube' else 'read' }} yet)</em>{% endif %}</span>
+          {% endif %}
+          <form method="post" action="/units/{{ u.id }}/known" class="knownform">
+            <input type="hidden" name="known" value="{{ '0' if u.user_known else '1' }}">
+            <button class="link small">{{ 'Undo' if u.user_known else 'I already know this' }}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    {% endfor %}
+  </details>
+</div>

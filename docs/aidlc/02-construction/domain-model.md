@@ -67,6 +67,13 @@ FTS5 has no foreign keys: chunks are deleted explicitly when an item is deleted 
 `question, answer` (markdown with `[E3]` citations), `refs` (JSON: n, kind, item_id/category_id,
 title, start, url), created_at.
 
+## Incremental learning (v1.4)
+
+| Table / field | Key fields |
+|---|---|
+| `knowledge_units` | item_id (cascade), concept, statement, importance 1-3, start_seconds, label (new / builds_on / known / contradicts vs. earlier items), match_unit_id (set null if that unit goes), note, user_known |
+| `items.novelty` | JSON scores: pct_new, topic_growth (null = first in topic), counts, earlier_items/units, known_but_unwatched_items, topic; `novelty_status`, `novelty_error` |
+
 ## Articles and papers (v1.3)
 
 `items.source` is the kind: `youtube` (video), `web` (article), `paper` (arXiv, PDF link or upload; uploads use

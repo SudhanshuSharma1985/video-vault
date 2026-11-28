@@ -65,6 +65,16 @@ As a learner, I want to ask a question and get an answer from my own sources.
 - AC3: Answers come from several sources when several are relevant (at most 3 excerpts per source).
 - AC4: Past questions are kept and can be deleted.
 
+## Incremental learning (v1.4)
+
+**US-18 Is this worth my time?** [FR-9.1 – FR-9.4]
+As a learner, when I save something I want to know how much it adds to what I already have on that topic, so I can skip what I know and focus on what's new.
+- AC1: The item shows "% new to you" and "+% to my <topic> knowledge" (or "first item in this topic").
+- AC2: Every "already know", "builds on" and "contradicts" label links to the earlier item (and timestamp) it's based on.
+- AC3: Things I saved but haven't finished only half count as known; finishing them updates the scores.
+- AC4: "I already know this" lowers the score immediately; flashcards don't repeat what I know.
+- AC5: Only my own earlier items in the same topic are compared; items saved later never count.
+
 ## Articles and papers (v1.3)
 
 **US-17 Save what I read, not just what I watch** [FR-8.1 – FR-8.5]

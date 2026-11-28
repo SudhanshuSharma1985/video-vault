@@ -66,6 +66,25 @@
   {% endif %}
 
   {% if item.status == 'done' %}
+  <section id="novelty" {% if item.novelty_status == 'computing' %}data-poll-novelty="{{ item.id }}"{% endif %}>
+    <div class="qhead">
+      <h2>🧠 Incremental learning</h2>
+      <form method="post" action="/items/{{ item.id }}/novelty">
+        <button class="secondary small" {{ 'disabled' if item.novelty_status == 'computing' }}>{{ 'Recheck' if nov else 'Check what\'s new for me' }}</button>
+      </form>
+    </div>
+    {% if item.novelty_status == 'computing' %}
+      <p class="working"><span class="spinner"></span> Comparing with what you already have on this topic…</p>
+    {% elif item.novelty_status == 'failed' %}
+      <p class="alert">Couldn't compare: {{ item.novelty_error }}</p>
+    {% endif %}
+    {% if nov %}{% include "_novelty.html" %}{% elif item.novelty_status not in ('computing', 'failed') %}
+      <p class="muted small">See how much of this is new compared with everything you saved before it on the same topic.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if item.status == 'done' %}
   <section id="infographic" {% if item.infographic_status == 'generating' %}data-poll-infographic="{{ item.id }}"{% endif %}>
     <div class="qhead">
       <h2>Infographic</h2>

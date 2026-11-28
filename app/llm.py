@@ -54,6 +54,13 @@ Return a JSON object with these keys:
 - "mentions": tools, models, papers, books, companies or people worth looking up,
   each {{"name": str, "kind": "tool"|"model"|"paper"|"book"|"company"|"person"|"other", "note": str}}.
   Max 20.
+- "knowledge_units": 15-40 small, self-contained ideas this source teaches, covering ALL of its
+  substantive content (not only the highlights). Each
+  {{"concept": "2-5 word lowercase concept name, e.g. semantic caching",
+    "statement": "one specific fact, technique, number, trade-off or claim, max 30 words, understandable on its own",
+    "importance": 3 for a core idea, 2 for useful, 1 for a minor detail,
+    "start_seconds": int or null (where in the video it is explained; null for articles and papers)}}.
+  One idea per unit. No sponsor or promotional content.
 {kind_rules}
 CONTENT:
 {content}"""
@@ -226,7 +233,7 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         description=(description or "")[:3000], content=content,
         kind_rules=KIND_RULES.get(kind, ""),
     )
-    data = _chat_json(SYSTEM, prompt, max_tokens=8000)
+    data = _chat_json(SYSTEM, prompt, max_tokens=10000)  # summary + knowledge units
 
     def as_list(v):
         return v if isinstance(v, list) else []
@@ -239,6 +246,7 @@ def summarize(*, title: str, channel: str, description: str, content: str, sourc
         "key_points": [str(p) for p in as_list(data.get("key_points"))],
         "sections": [s for s in as_list(data.get("sections")) if isinstance(s, dict)],
         "mentions": [m for m in as_list(data.get("mentions")) if isinstance(m, dict)][:20],
+        "knowledge_units": [u for u in as_list(data.get("knowledge_units")) if isinstance(u, dict)],
         # Papers only: title/authors read off the first page (PDF metadata is often empty).
         "detected_title": " ".join(str(data.get("detected_title") or "").split())[:300] or None,
         "detected_authors": " ".join(str(data.get("detected_authors") or "").split())[:300] or None,

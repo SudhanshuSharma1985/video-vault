@@ -1,6 +1,6 @@
 # Test plan
 
-**Status (v1.3): 70 automated tests** in `tests/`, run in ~5 s, all passing:
+**Status (v1.4): 82 automated tests** in `tests/`, run in ~5 s, all passing:
 
 ```bash
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -11,6 +11,7 @@
 |---|---|
 | `tests/test_learn.py` | U6: SM-2 intervals, card cleaning/generation/review/isolation, path ordering and staleness, queue grouping, digest rules and rendering |
 | `tests/test_core.py` | Regression for T-1.1, T-1.2, T-2.9, T-3.3, T-5.1, T-5.2, T-5.3, T-5.7 |
+| `tests/test_novelty.py` | U9: units, labels, score math, scope, rescoring, flashcards, pages |
 | `tests/test_kinds.py` | U8: arXiv, PDFs, article extraction, routing, uploads, paper processing |
 | `tests/test_infographic.py` | U7: number and ad checks, validation, generation, pages |
 | `tests/test_pages.py` | Web flows: every page renders; Watched → cards → review; watch filter; path page order; digest unread flag; cross-user isolation; open-redirect guard |
@@ -121,6 +122,21 @@ Legend: ✅ verified in v1 · ⚠️ verified, but only partly · ⬜ not verifi
 | T-8.6 | PDF paper processed end to end: title/authors from page 1, word count, paper prompt, item page wording | FR-8.3, FR-8.4 |
 | T-8.7 | arXiv paper keeps arXiv's official title/authors/date | FR-8.3 |
 | T-8.8 | Library kind filter and reading time | FR-8.5 |
+
+## U9 Incremental learning (v1.4), all automated 🤖
+
+| ID | Check | Req |
+|---|---|---|
+| T-9.1 | Units deduplicated, importance clamped (0 means minor), timestamps validated | FR-9.1 |
+| T-9.2 | Labels: claimed overlaps without a valid match become new; unknown labels become new; notes never show E/N numbers | FR-9.2 |
+| T-9.3 | Worked example: pct_new 50, topic growth 100, counts, unwatched sources | FR-9.3 |
+| T-9.4 | First item in a topic: 100% new, no model call | FR-9.3 |
+| T-9.5 | Only earlier items, same topic, same user are compared (later items, other topics, other users excluded) | FR-9.2 |
+| T-9.6 | Watching the earlier item and "I already know this" rescore without AI; units can't be toggled by another user | FR-9.4 |
+| T-9.7 | Candidate pre-selection keeps the most related units | FR-9.2 |
+| T-9.8 | Flashcards skip known points | FR-9.4 |
+| T-9.9 | Old items get units extracted; full pipeline stores units from the summary without an extra call | FR-9.1 |
+| T-9.10 | Item page card, skip-to-new links, library chip, "I already know" route | FR-9.4 |
 
 ## Manual / exploratory (before each release)
 

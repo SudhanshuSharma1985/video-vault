@@ -16,6 +16,12 @@ A personal website for saving the talks, podcasts and articles you watch or read
 - **Ask.** Ask anything; the answer comes only from your saved transcripts, summaries, notes and topic pages, with every claim cited. If your library doesn't cover it, it says so instead of making things up. Past questions are kept.
 - **Export to Obsidian.** On the Topics page, **⬇ Export to Obsidian** downloads a zip of linked markdown notes (one per topic page, source and transcript, plus a home note and your Q&A). Unzip it into an Obsidian vault and open the graph view.
 
+**🧠 Incremental learning: how much is new to you?**
+- Every item is broken into small "knowledge units" (one idea each, weighted by importance). A new item's units are compared with everything you saved **before** it on the same topic (the topic and its sub-topics), and each is labelled 🆕 new, ➕ builds on, ✓ already known, or ⚠️ contradicts, with a link to where you learned it (down to the timestamp).
+- The item page shows **"X% new to you"** and **"adds about +Y% to your <topic> knowledge"** (or "doubles / triples it" for a young topic), a breakdown bar, **Skip to the new parts** (videos), and an **I already know this** button per idea. Library and Queue cards show "🧠 X% new"; topic pages show how many ideas you hold.
+- Saved isn't learned: knowledge from items you haven't watched/read yet counts half until you finish them, and scores update when you do. Flashcards skip what you already know.
+- Scores are approximate (the AI judges borderline cases); every label links to its evidence. Cost: about 0.03 cents extra per new item (units come out of the summary step); scoring an existing library once costs about 0.4 cents per item.
+
 **Infographics**
 - Every video gets a one-page **infographic** as soon as its summary is ready: headline, big idea, key numbers, key ideas with icons, a step-by-step flow, a comparison and takeaways, in the topic's colour scheme. **⬇ PNG** downloads it (2× resolution); **Full size** opens it alone for printing or saving as PDF.
 - Numbers are checked against the video's summary, so none are invented, and sponsor segments are left out.
@@ -95,6 +101,7 @@ app/llm.py       summarization prompt and OpenRouter call
 app/wiki.py      topic pages, search + "Ask my library", Obsidian export
 app/learn.py     watch status, flashcards (SM-2), learning paths, weekly digest
 app/infographic.py  per-item infographic: extraction, number checks, ad filtering
+app/novelty.py   incremental learning: knowledge units, comparison, scores
 uploads/         uploaded PDFs (git-ignored)
 tests/          pytest suite (fake model, throwaway database)
 app/db.py        SQLite schema and queries

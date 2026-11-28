@@ -44,6 +44,12 @@ IDs are referenced from the user stories, the test plan and the design decisions
 - **FR-6.5** Learning paths: for any topic with ≥ 2 items, the AI orders all of them from basics to advanced (level, why here, what you'll learn) and names what's missing. The path shows watched progress and flags when the topic's items have changed.
 - **FR-6.6** Weekly digest: written automatically every 7 days while the app runs (and on request): the week's numbers, highlights, focus, new topics, 3–5 "watch next" picks from the queue, and review status. Unread digests are flagged in the navigation and the library; past digests are kept.
 
+### Incremental learning (FR-9), added in v1.4
+- **FR-9.1** Each item is broken into 15-40 knowledge units (one idea each, importance 1-3, timestamp for videos), produced by the summary step; older items get them extracted once.
+- **FR-9.2** A new item's units are compared with units of items saved earlier in the same top-level topic (incl. sub-topics) of the same user, plus anything marked "I already know this"; each is labelled new / builds_on / known / contradicts, with the matching earlier unit.
+- **FR-9.3** Scores: % new to you = importance-weighted novelty (new/contradicts 1, builds_on 0.5, known 1 minus how learned the earlier item is: watched 1, watching 0.75, saved 0.5); + % to the topic = gained novelty / knowledge already held in the topic; "first item in the topic" when there is none.
+- **FR-9.4** Item page card with both scores, breakdown, evidence links, "Skip to the new parts", "I already know this" (rescored without AI), Recheck; "% new" on library and queue cards; idea totals on topic pages; flashcards skip known points; watching an earlier item rescores later ones.
+
 ### Articles and papers (FR-8), added in v1.3
 - **FR-8.1** Three kinds of items: video, article (any web page without videos, or the page itself), paper (arXiv link, any PDF link, or an uploaded PDF up to 40 MB). arXiv abstract/PDF/versioned links are one paper.
 - **FR-8.2** Articles: clean main text (navigation, cookie banners, comments, share and newsletter blocks removed; headings kept), title, author, date, site.

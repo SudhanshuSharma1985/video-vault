@@ -1,4 +1,5 @@
 import hashlib
+import json
 import hmac
 import logging
 import os
@@ -47,7 +48,7 @@ def _ensure_session_secret() -> str:
     logging.getLogger("vault").warning("No SESSION_SECRET set; generated one and saved it to .env.local")
     return value
 
-from . import db, infographic, ingest, learn, llm, wiki  # noqa: E402  (needs env loaded first)
+from . import db, infographic, ingest, learn, llm, novelty, wiki  # noqa: E402  (needs env loaded first)
 
 log = logging.getLogger("vault")
 logging.basicConfig(level=logging.INFO)
@@ -87,7 +88,16 @@ def reading_time(words: int | None) -> str:
     return f"{max(1, round(words / 230))} min read" if words else ""
 
 
-templates.env.filters.update(kind_label=kind_label, kind_icon=kind_icon, reading_time=reading_time)
+def novelty_pct(raw: str | None) -> int | None:
+    """'% new to you' from an item's stored novelty JSON (for library and queue cards)."""
+    try:
+        return (json.loads(raw) or {}).get("pct_new") if raw else None
+    except ValueError:
+        return None
+
+
+templates.env.filters.update(kind_label=kind_label, kind_icon=kind_icon, reading_time=reading_time,
+                             novelty_pct=novelty_pct)
 templates.env.globals.update(watch_label=watch_label)
 
 REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "1") != "0"
@@ -135,6 +145,8 @@ def _startup():
                   "WHERE status='building'")
         c.execute("UPDATE items SET infographic_status='failed', infographic_error='Interrupted by a server restart' "
                   "WHERE infographic_status='generating'")
+        c.execute("UPDATE items SET novelty_status='failed', novelty_error='Interrupted by a server restart' "
+                  "WHERE novelty_status='computing'")
     n = wiki.backfill_index()
     if n:
         log.info("indexed %d saved items for search", n)
@@ -408,10 +420,12 @@ def item_page(request: Request, item_id: int):
     item = db.get_item(user["id"], item_id)
     if not item:
         raise HTTPException(404)
+    nov = novelty.recalc(user["id"], item_id) if item.get("novelty_status") == "ready" else novelty.load(item)
     return render(request, "item.html", user=user, item=item,
                   flash=request.session.pop("flash", None), cards=learn.cards_for_item(user["id"], item_id),
                   ig=infographic.load(item), palette=infographic.palette_for(item.get("category")),
-                  path_pos=learn.path_positions(user["id"]).get(item_id))
+                  path_pos=learn.path_positions(user["id"]).get(item_id),
+                  nov=nov, units=novelty.units_for_item(user["id"], item_id) if nov else [])
 
 
 @app.get("/api/items/{item_id}/status")
@@ -467,8 +481,41 @@ def set_watch(request: Request, item_id: int, background: BackgroundTasks, statu
         if item["status"] == "done" and not learn.cards_for_item(user["id"], item_id):
             db.update_item(item_id, cards_status="generating", cards_error=None)
             background.add_task(learn.generate_cards, user["id"], item_id)
+    # Later items that overlap with this one are now more (or less) "known": rescore them (no AI).
+    novelty.recalc_dependents(user["id"], item_id)
     return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else f"/items/{item_id}",
                             status_code=303)
+
+
+@app.post("/items/{item_id}/novelty")
+def recheck_novelty(request: Request, item_id: int, background: BackgroundTasks):
+    """Compare this item again with what came before it in its topic."""
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item or item["status"] != "done":
+        raise HTTPException(400)
+    db.update_item(item_id, novelty_status="computing", novelty_error=None)
+    background.add_task(novelty.ensure, user["id"], item_id)
+    return RedirectResponse(f"/items/{item_id}#novelty", status_code=303)
+
+
+@app.get("/api/items/{item_id}/novelty/status")
+def novelty_status(request: Request, item_id: int):
+    user = current_user(request)
+    item = db.get_item(user["id"], item_id)
+    if not item:
+        raise HTTPException(404)
+    return {"status": "computing" if item["novelty_status"] == "computing" else "done"}
+
+
+@app.post("/units/{unit_id}/known")
+def toggle_known(request: Request, unit_id: int, known: str = Form("1")):
+    """'I already know this' (or undo): the scores update straight away, no AI needed."""
+    user = current_user(request)
+    item_id = novelty.set_user_known(user["id"], unit_id, known == "1")
+    if not item_id:
+        raise HTTPException(404)
+    return RedirectResponse(f"/items/{item_id}#novelty", status_code=303)
 
 
 @app.post("/items/{item_id}/infographic")
@@ -689,6 +736,7 @@ def topic_page(request: Request, cat_id: int):
     parent = db.get_category(user["id"], cat["parent_id"]) if cat["parent_id"] else None
     return render(request, "topic.html", user=user, cat=cat, parent=parent, node=node, page=page,
                   html=html, sources=sources, path=db.category_path(user["id"], cat_id),
+                  know=novelty.topic_knowledge(user["id"], cat_id),
                   n_items=len(db.items_in_topic(user["id"], cat_id)), tree=tree)
 
 
@@ -885,7 +933,9 @@ def process_item(item_id: int):
             category_id = item["category_id"]  # the user picked this by hand; keep it
         else:
             category_id = file_into_category(uid, top_name, sub_name)
+        units = result.pop("knowledge_units", [])
         db.update_item(item_id, status="done", error=None, category_id=category_id, **result)
+        novelty.save_units(uid, item_id, units, item.get("duration_seconds") or meta.get("duration_seconds"))
     except Exception as e:  # noqa: BLE001 - store any failure for the UI
         log.exception("processing item %s failed", item_id)
         db.update_item(item_id, status="failed", error=str(e)[:500])
@@ -937,6 +987,8 @@ def after_item_done(item: dict, category_id: int | None) -> None:
             infographic.generate(uid, item["id"])
     except Exception:  # noqa: BLE001 - never let the infographic block the rest
         log.exception("infographic after item %s failed", item["id"])
+    # How much of this is new compared with what you saved before (incremental learning).
+    novelty.ensure(uid, item["id"])
     try:
         wiki.index_item(uid, item["id"])
         old = item.get("category_id")  # as it was when processing started (may be the quick guess)

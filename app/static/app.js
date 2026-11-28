@@ -23,6 +23,8 @@
   if (cards) poll(`/api/items/${cards.dataset.pollCards}/cards/status`, (j) => j.status !== "generating");
   const digest = document.querySelector("[data-poll-digest]");
   if (digest) poll("/api/digest/latest", (j) => String(j.id) !== digest.dataset.pollDigest);
+  const novPoll = document.querySelector("[data-poll-novelty]");
+  if (novPoll) poll(`/api/items/${novPoll.dataset.pollNovelty}/novelty/status`, (j) => j.status !== "computing");
   const igPoll = document.querySelector("[data-poll-infographic]");
   if (igPoll) poll(`/api/items/${igPoll.dataset.pollInfographic}/infographic/status`, (j) => j.status !== "generating");
   const index = document.querySelector("[data-poll-topics]");
